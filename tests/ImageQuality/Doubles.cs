@@ -374,3 +374,10 @@ namespace NOVR
         internal static UnityEngine.Camera? CockpitHudCamera;
     }
 }
+namespace NOVR.Rendering
+{
+    internal static class CockpitScreenCadence
+    {
+        internal static void TrackTactical(UnityEngine.Camera? camera) { }
+    }
+}

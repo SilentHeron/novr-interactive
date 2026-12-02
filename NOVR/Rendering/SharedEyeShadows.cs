@@ -8,7 +8,7 @@ using UnityEngine.Rendering.Universal.Internal;
 
 namespace NOVR.Rendering;
 
-// Experimental, off by default.
+// Experimental, on by default.
 //
 // The game's shaders were built without single-pass stereo variants, so VR has
 // to draw each eye as a separate camera pass. URP then renders the sun's shadow
@@ -55,13 +55,18 @@ internal static class SharedEyeShadows
         [HarmonyPrefix]
         private static bool Prefix(MainLightShadowCasterPass __instance, ref RenderingData renderingData, ref bool __result)
         {
-            if (ReferenceEquals(_reusing, __instance))
-                _reusing = null;
-            if (!Enabled || !IsSeparateEyePass(ref renderingData, out var eye) || eye != 1 ||
+            _reusing = null;
+            _skipSlices = false;
+            if (!Enabled || !UnityEngine.XR.XRSettings.enabled ||
+                renderingData.cameraData.camera == null ||
+                !IsSeparateEyePass(ref renderingData, out var eye) || eye != 1 ||
                 !renderingData.shadowData.supportsMainLightShadows ||
                 !Maps.TryGetValue(__instance, out var first) || first.Frame != Time.frameCount ||
                 !ReferenceEquals(first.Camera, renderingData.cameraData.camera))
                 return true;
+            // Consume immediately so an Eye 0 shadow map can be reused at most once.
+            first.Frame = -1;
+            first.Camera = null;
             // Keep the first eye's cascades, matrices and map as they are.
             CreateEmptyShadowmap(__instance) = false;
             _reusing = __instance;
@@ -91,7 +96,8 @@ internal static class SharedEyeShadows
                     Maps.Clear();
                 Maps[__instance] = first = new FirstEye();
             }
-            if (Enabled && __result && !CreateEmptyShadowmap(__instance) &&
+            if (Enabled && UnityEngine.XR.XRSettings.enabled && __result &&
+                renderingData.cameraData.camera != null && !CreateEmptyShadowmap(__instance) &&
                 IsSeparateEyePass(ref renderingData, out var eye) && eye == 0)
             {
                 first.Frame = Time.frameCount;

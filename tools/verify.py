@@ -25,6 +25,7 @@ PORTABLE = (
     ("eye-gaze", "tests/EyeGaze/EyeGazeChecks.csproj"),
     ("game-graphics", "tests/GameGraphics/GameGraphicsChecks.csproj"),
     ("image-quality", "tests/ImageQuality/ImageQualityChecks.csproj"),
+    ("vr-performance", "tests/VrPerformance/VrPerformanceChecks.csproj"),
     ("ui-lifecycle", "tests/UiLifecycle/NOVR.UiLifecycle.Tests.csproj"),
     ("ui-patching", "tests/UiBehaviorPatcher/UiBehaviorPatcherChecks.csproj"),
     ("api-lifecycle", "tests/ApiBus/ApiBusChecks.csproj"),

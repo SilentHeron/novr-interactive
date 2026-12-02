@@ -18,8 +18,11 @@ internal static class TargetCamStereoFix
     [HarmonyPostfix]
     private static void Postfix(TargetCam __instance)
     {
-        MakeInstrumentCamera(CamField(__instance));
-        MakeInstrumentCamera(UiCamField(__instance));
+        var cam = CamField(__instance);
+        var uiCam = UiCamField(__instance);
+        MakeInstrumentCamera(cam);
+        MakeInstrumentCamera(uiCam);
+        Rendering.CockpitScreenCadence.TrackTarget(cam, uiCam);
     }
 
     private static void MakeInstrumentCamera(Camera? camera)

@@ -59,6 +59,7 @@ public class Core : MonoBehaviour
         gameObject.AddComponent<MotionControls.PcVrCapabilities>();
         gameObject.AddComponent<Rendering.FixedFoveationRuntime>();
         gameObject.AddComponent<Rendering.VrImageQuality>();
+        gameObject.AddComponent<Rendering.CockpitScreenCadence>();
         gameObject.AddComponent<VrUi.WristMenu>();
     }
 

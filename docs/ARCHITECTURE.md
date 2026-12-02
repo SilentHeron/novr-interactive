@@ -341,11 +341,14 @@ the same for both eyes is therefore the main thing a mod can still remove:
   texture, colour copy or shadows. The game's pipeline enables all three for
   every camera, and each stacked camera otherwise resolves the multisampled
   depth buffer again for each eye.
-- [`SharedEyeShadows`](../NOVR/Rendering/SharedEyeShadows.cs) (experimental, off
-  by default) keeps the first eye's sun shadow map for the second eye. The pass
-  still runs, because URP resets the shadow keywords for every camera, but it
-  neither clears nor redraws the map. It falls back to normal rendering unless
-  the same pass rendered the same camera's first eye in the same frame.
+- [`SharedEyeShadows`](../NOVR/Rendering/SharedEyeShadows.cs) (on by default)
+  keeps the first eye's sun shadow map for the second eye. The pass still runs,
+  because URP resets the shadow keywords for every camera, but it neither clears
+  nor redraws the map. It falls back to normal rendering unless the same pass
+  rendered the same camera's first eye in the same frame.
+- [`CockpitScreenCadence`](../NOVR/Rendering/CockpitScreenCadence.cs) (on by
+  default) alternates rendering the cockpit's tactical screen and target camera
+  across frames so both do not render on the same VR frame.
 - `HUDUnitMarkerViewPositionPatch` runs for every unit marker on every frame. It
   reads private fields through field-reference delegates and captures both
   camera poses once per `CombatHUD.UpdateMarkers` call

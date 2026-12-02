@@ -263,4 +263,8 @@ namespace NOVR.Rendering
     {
         public static bool Enabled, Active;
     }
+    internal static class CockpitScreenCadence
+    {
+        internal static bool Enabled, Active;
+    }
 }

@@ -179,6 +179,9 @@ internal static class TacScreenFilterPatch
 {
     // The screen's own camera draws its interface canvas and nothing else.
     [HarmonyPostfix]
-    private static void Postfix(Camera ___cam) =>
+    private static void Postfix(Camera ___cam)
+    {
         CockpitScreenFilter.Track(___cam != null ? ___cam.targetTexture : null, interfaceOnly: true);
+        CockpitScreenCadence.TrackTactical(___cam);
+    }
 }

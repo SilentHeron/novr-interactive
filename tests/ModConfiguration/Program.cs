@@ -50,6 +50,10 @@ Check(first.ImageQuality.DitherGradients.Value && first.ImageQuality.RemoveResti
     "The four low-cost image options are on for new configurations.");
 Check(firstFile.BoundKeys.Count(key => key is "Dither Gradients" or "Remove Resting Vignette" or "Filter Cockpit Screens" or "Smooth Cockpit Map") == 4,
     "Each image option is its own setting.");
+Check(first.ShareEyeShadows.Value && first.HalfRateCockpitScreens.Value,
+    "Shared eye shadows and half-rate cockpit screens are enabled by default for new configurations.");
+Check(firstFile.BoundKeys.Count(key => key is "Share Shadows Between Eyes" or "Share Shadows Default Applied" or "Half-Rate Cockpit Screens") == 3,
+    "VR performance defaults and the one-time shadow migration flag are bound.");
 Check(first.SeatClearanceEnabled.Value, "Head clearance is enabled by default for new settings.");
 Check(first.SeatClearanceRadius.Value == .25f, "Head clearance starts at a 25 cm radius.");
 var clearanceRange = firstFile.Descriptions[("Comfort", "Head Clearance Radius")].AcceptableValues as AcceptableValueRange<float>;
@@ -74,6 +78,7 @@ nextFile.Seed("Comfort", "Head Clearance", false);
 nextFile.Seed("Comfort", "Head Clearance Radius", .16f);
 nextFile.Seed("VR Performance", "Fixed Foveated Rendering", FixedFoveationLevel.Balanced);
 nextFile.Seed("VR Performance", "Eye Tracked Foveation", true);
+nextFile.Seed("VR Performance", "Half-Rate Cockpit Screens", false);
 nextFile.Seed("VR Image", "Remove Resting Vignette", false);
 nextFile.Seed("VR Image", "Smooth Cockpit Map", false);
 nextFile.BeforeBind = _ => Check(ReferenceEquals(first, ModConfiguration.Current), "Successful replacement publishes only after its last bind.");
@@ -84,6 +89,8 @@ Check(!next.SeatClearanceEnabled.Value && next.SeatClearanceRadius.Value == .16f
 Check(!next.ImageQuality.RemoveRestingVignette.Value && !next.ImageQuality.SmoothCockpitMap.Value &&
       next.ImageQuality.DitherGradients.Value && next.ImageQuality.FilterCockpitScreens.Value,
     "Image options a player switched off stay off; the others keep their defaults.");
+Check(!next.HalfRateCockpitScreens.Value && first.HalfRateCockpitScreens.Value,
+    "Saved half-rate cockpit screen opt-out survives binding without changing the previous configuration.");
 Check(next.FixedFoveation.RequestedLevel == FixedFoveationLevel.Balanced,
     "An explicit saved fixed-foveation preference survives configuration initialization.");
 Check(next.FixedFoveation.UseEyeTracking.Value && !first.FixedFoveation.UseEyeTracking.Value,
@@ -112,5 +119,26 @@ foreach (var strength in Enum.GetValues<FixedFoveationLevel>())
         Check(savedFile.BoundKeys.Count(key => key == "Fixed Foveated Rendering") == 1,
             "The original strength key remains the only persisted strength control.");
     }
+var legacyShadowFile = new ConfigFile();
+legacyShadowFile.Seed("VR Performance", "Share Shadows Between Eyes", false);
+var legacyShadow = new ModConfiguration(legacyShadowFile);
+Check(legacyShadow.ShareEyeShadows.Value,
+    "Pre-graduation false Share Shadows Between Eyes is enabled once when the migration flag is unseeded.");
+Check(legacyShadowFile.BindCount == firstFile.BindCount,
+    "Migrating shared eye shadows performs the exact same configuration bindings.");
+legacyShadow.ShareEyeShadows.Value = false;
+var optedOutShadow = new ModConfiguration(legacyShadowFile);
+Check(!optedOutShadow.ShareEyeShadows.Value,
+    "Disabling shared eye shadows after the one-time migration preserves the user's opt-out.");
+
+var seededOptOutFile = new ConfigFile();
+seededOptOutFile.Seed("VR Performance", "Share Shadows Between Eyes", false);
+seededOptOutFile.Seed("VR Performance", "Share Shadows Default Applied", true);
+var seededOptOut = new ModConfiguration(seededOptOutFile);
+Check(!seededOptOut.ShareEyeShadows.Value,
+    "Saved Share Shadows Between Eyes = false is preserved when Share Shadows Default Applied is seeded true.");
+Check(seededOptOutFile.BindCount == firstFile.BindCount,
+    "Preserving shared eye shadows opt-out keeps BindCount deterministic.");
+
 MotionControlMigrationChecks.Run(Check);
 Console.WriteLine($"PASS {checks} configuration lifecycle checks (production ModConfiguration, configuration boundary doubles).");

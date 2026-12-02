@@ -89,16 +89,18 @@ internal sealed partial class WristMenu
     {
         _performancePage = Page("VR PERFORMANCE");
         var parent = _performancePage.transform;
-        var performanceInfo = Label(parent, "", new Vector2(0, 28), new Vector2(600, 350), 18);
+        var performanceInfo = Label(parent, "", new Vector2(0, 62), new Vector2(600, 316), 18);
         _liveLabels.Add((performanceInfo, () => PcVrCapabilities.Report));
         var foveationPage = BuildFixedFoveationPage();
         var graphicsPage = BuildGameGraphicsPage();
         var imagePage = BuildImageQualityPage();
+        Setting(parent, "Share eye shadows", () => Rendering.SharedEyeShadows.Enabled,
+            Rendering.SharedEyeShadows.SetEnabled, 0, -121);
+        Setting(parent, "Half-rate screens", () => Rendering.CockpitScreenCadence.Enabled,
+            Rendering.CockpitScreenCadence.SetEnabled, 1, -121);
         ActionButton(parent, "Image quality  ›", 0, -166, () => ShowPage(imagePage));
-        Setting(parent, "Share shadows (test)", () => Rendering.SharedEyeShadows.Enabled,
-            Rendering.SharedEyeShadows.SetEnabled, 1, -166);
+        ActionButton(parent, "Game graphics  ›", 1, -166, () => ShowPage(graphicsPage));
         ActionButton(parent, "Foveated rendering  ›", 0, -211, () => ShowPage(foveationPage));
-        ActionButton(parent, "Game graphics  ›", 1, -211, () => ShowPage(graphicsPage));
     }
 
     private void BuildFeedbackPage()
