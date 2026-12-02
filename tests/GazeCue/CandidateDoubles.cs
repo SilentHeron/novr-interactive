@@ -102,7 +102,12 @@ public sealed class CombatHUD
 public sealed class TargetListSelector
 {
     public readonly HashSet<Unit> Excluded = new();
-    public bool CheckExclusions(Unit unit) => Excluded.Contains(unit);
+    public int CheckExclusionsCalls;
+    public bool CheckExclusions(Unit unit)
+    {
+        CheckExclusionsCalls++;
+        return Excluded.Contains(unit);
+    }
 }
 public static class SceneSingleton<T> where T : class
 {
@@ -123,8 +128,12 @@ public static class DynamicMap
     // Native faction classification boundary: the local HQ's allies are
     // friendly, anything else with a faction is an enemy.
     public static readonly HashSet<FactionHQ> FriendlyFactions = new();
-    public static FactionMode GetFactionMode(FactionHQ? hq) =>
-        hq == null ? FactionMode.NoFaction : FriendlyFactions.Contains(hq) ? FactionMode.Friendly : FactionMode.Enemy;
+    public static int GetFactionModeCalls;
+    public static FactionMode GetFactionMode(FactionHQ? hq)
+    {
+        GetFactionModeCalls++;
+        return hq == null ? FactionMode.NoFaction : FriendlyFactions.Contains(hq) ? FactionMode.Friendly : FactionMode.Enemy;
+    }
 }
 namespace UnityEngine.XR
 {

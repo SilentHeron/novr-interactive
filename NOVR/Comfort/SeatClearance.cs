@@ -114,14 +114,16 @@ internal sealed class SeatClearance : MonoBehaviour
     private void BeforeCamera(ScriptableRenderContext context, Camera camera)
     {
         Restore();
-        if (_seats.Count == 0 || camera == null || !MotionControls.TrackedControllers.Available ||
-            !TryGetContext(out var aircraft, out var pilot) ||
-            aircraft != _aircraft || pilot != _pilot)
+        if (_seats.Count == 0 || camera == null ||
+            camera.cameraType != CameraType.Game || camera.stereoTargetEye == StereoTargetEyeMask.None)
             return;
         var main = APIBus.MainCamera;
         var cockpit = SceneSingleton<CameraStateManager>.i?.cockpitCamRender;
-        if (main == null || (camera != main && camera != cockpit) ||
-            camera.cameraType != CameraType.Game || camera.stereoTargetEye == StereoTargetEyeMask.None)
+        if (main == null || (camera != main && camera != cockpit))
+            return;
+        if (!MotionControls.TrackedControllers.Available ||
+            !TryGetContext(out var aircraft, out var pilot) ||
+            aircraft != _aircraft || pilot != _pilot)
             return;
         if (!SeatClearanceRange.TryClamp(ModConfiguration.Instance.SeatClearanceRadius.Value, out var radius))
             return;

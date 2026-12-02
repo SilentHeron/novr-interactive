@@ -55,11 +55,8 @@ internal static class TargetCueCandidates
         HUDUnitMarker? scored = null;
         foreach (var marker in Markers(hud))
         {
-            if (marker == null || marker.unit == null || marker.selected || selected.Contains(marker.unit) ||
-                marker.unit.disabled || marker.image == null || !marker.image.isActiveAndEnabled ||
-                !(marker.image.canvasRenderer.GetInheritedAlpha() > .01f) || exclusions.CheckExclusions(marker.unit))
-                continue;
-            if (!TargetCuePriority.Eligible(allowFriendly, DynamicMap.GetFactionMode(marker.unit.NetworkHQ) == FactionMode.Friendly))
+            if (marker == null || marker.unit == null || marker.selected ||
+                marker.unit.disabled || marker.image == null || !marker.image.isActiveAndEnabled)
                 continue;
             var direction = marker.image.transform.position - origin;
             var distanceSquared = direction.sqrMagnitude;
@@ -69,6 +66,13 @@ internal static class TargetCueCandidates
             var alignment = along / Mathf.Sqrt(distanceSquared);
             if (alignment <= MinimumAlignment)
                 continue;
+            if (selected.Contains(marker.unit) || !(marker.image.canvasRenderer.GetInheritedAlpha() > .01f) ||
+                exclusions.CheckExclusions(marker.unit))
+                continue;
+            if (!TargetCuePriority.Eligible(allowFriendly, DynamicMap.GetFactionMode(marker.unit.NetworkHQ) == FactionMode.Friendly))
+                continue;
+            if (!rank)
+                return marker;
             if (game)
             {
                 // Highest score wins and an exact tie keeps the earlier marker.

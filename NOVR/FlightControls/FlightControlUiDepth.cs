@@ -27,6 +27,7 @@ internal sealed class FlightControlUiDepth : MonoBehaviour
         internal readonly MeshFilter SourceFilter, Filter;
         private readonly Transform _transform;
         private readonly Material _depth;
+        private Material[]? _materials;
         internal bool Solid, Seen;
 
         internal Proxy(MeshRenderer source, MeshFilter sourceFilter, Transform holder, Material depth)
@@ -58,14 +59,19 @@ internal sealed class FlightControlUiDepth : MonoBehaviour
                 Renderer.enabled = false;
                 return;
             }
-            if (Filter.sharedMesh != mesh)
-            {
+            var meshChanged = Filter.sharedMesh != mesh;
+            if (meshChanged)
                 Filter.sharedMesh = mesh;
-                var materials = new Material[Mathf.Max(1, mesh.subMeshCount)];
-                for (var i = 0; i < materials.Length; i++)
-                    materials[i] = _depth;
-                Renderer.sharedMaterials = materials;
+            var count = Mathf.Max(1, mesh.subMeshCount);
+            var resized = _materials == null || _materials.Length != count;
+            if (resized)
+            {
+                _materials = new Material[count];
+                for (var i = 0; i < count; i++)
+                    _materials[i] = _depth;
             }
+            if (meshChanged || resized)
+                Renderer.sharedMaterials = _materials!;
             var source = Source.transform;
             _transform.localPosition = gameRoot.InverseTransformPoint(source.position);
             _transform.localRotation = Quaternion.Inverse(gameRoot.rotation) * source.rotation;
@@ -100,9 +106,11 @@ internal sealed class FlightControlUiDepth : MonoBehaviour
         var gameRoot = gameCamera != null ? gameCamera.transform.parent : null;
         var uiRoot = uiCamera != null ? uiCamera.transform.parent : null;
         var controls = MotionControlVisuals.ActiveRoot;
+        var widgets = CockpitHudWidgets.Instance;
         var ready = ModConfiguration.Instance.ControlsHideWidgets.Value && UnityEngine.XR.XRSettings.enabled &&
             gameRoot != null && uiRoot != null && controls != null &&
-            CockpitHudWidgets.Instance?.Available == true && CameraStateManager.cameraMode == CameraMode.cockpit;
+            widgets != null && widgets.Available && widgets.HasVisibleWidgets &&
+            CameraStateManager.cameraMode == CameraMode.cockpit;
         if (!ready || !EnsureMaterial())
         {
             Hide();
@@ -176,7 +184,8 @@ internal sealed class FlightControlUiDepth : MonoBehaviour
         var solid = _materials.Count > 0;
         foreach (var material in _materials)
             if (material == null || material.renderQueue > (int)RenderQueue.AlphaTest + 50 ||
-                material.HasProperty("_Surface") && material.GetFloat("_Surface") >= .5f)
+                material.HasProperty(PilotHandUiDepth.SurfacePropertyId) &&
+                material.GetFloat(PilotHandUiDepth.SurfacePropertyId) >= .5f)
             {
                 solid = false;
                 break;

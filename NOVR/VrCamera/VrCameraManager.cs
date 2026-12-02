@@ -30,6 +30,11 @@ public class VrCameraManager : MonoBehaviour
     private const int RoleRefreshFrames = 90;
     private readonly Dictionary<int, CameraRole> _roles = new();
     private int _roleAge;
+    private Camera? _cachedRoot;
+    private Camera? _cachedTracked;
+    private UniversalAdditionalCameraData? _cachedRootData;
+    private UniversalAdditionalCameraData? _cachedTrackedData;
+    private global::CameraStateManager? _cachedRootStateManager;
 
     private CameraRole Role(Camera camera)
     {
@@ -50,6 +55,8 @@ public class VrCameraManager : MonoBehaviour
         // Scene cameras leave managed wrappers behind after Unity destroys them.
         // Retain live owners (including disabled cameras), not every old scene.
         IgnoredCameras.RemoveWhere(IsDestroyedCamera);
+        if (_cachedRoot == null || _cachedTracked == null)
+            ClearRigCache();
         if (++_roleAge >= RoleRefreshFrames)
         {
             _roleAge = 0;
@@ -79,7 +86,7 @@ public class VrCameraManager : MonoBehaviour
                 // The native root is disabled once this tracked view renders,
                 // so Camera.GetAllCameras never visits it again: keep the URP
                 // anti-aliasing in step from the enabled tracked child instead.
-                var root = camera.transform.parent != null ? camera.transform.parent.GetComponent<Camera>() : null;
+                var root = ResolveRootCamera(camera);
                 if (root != null)
                 {
                     SyncBaseCameraSettings(root, camera);
@@ -91,7 +98,9 @@ public class VrCameraManager : MonoBehaviour
             }
             if (role == CameraRole.GameMain)
             {
-                var existingTrackedCamera = GetTrackedMainCamera(gameObject);
+                var existingTrackedCamera = _cachedRoot == camera && _cachedTracked != null && _cachedTracked.transform.parent == camera.transform
+                    ? _cachedTracked
+                    : GetTrackedMainCamera(gameObject);
                 if (existingTrackedCamera != null)
                 {
                     EnsureTrackedMainCameraRig(camera, existingTrackedCamera);
@@ -147,6 +156,8 @@ public class VrCameraManager : MonoBehaviour
 
         if (universalAdditionalCameraData != null && rootUniversalAdditionalCameraData != null)
             universalAdditionalCameraData.cameraStack.AddRange(rootUniversalAdditionalCameraData.cameraStack);
+        CacheRig(rootCamera, trackedCamera, rootUniversalAdditionalCameraData, universalAdditionalCameraData,
+            rootCamera.GetComponent<global::CameraStateManager>());
         SyncBaseCameraSettings(rootCamera, trackedCamera);
 
 
@@ -171,7 +182,7 @@ public class VrCameraManager : MonoBehaviour
         IgnoredCameras.Add(trackedCamera);
     }
 
-    private static void EnsureTrackedMainCameraRig(Camera rootCamera, Camera trackedCamera)
+    private void EnsureTrackedMainCameraRig(Camera rootCamera, Camera trackedCamera)
     {
         if (rootCamera.enabled)
         {
@@ -208,9 +219,71 @@ public class VrCameraManager : MonoBehaviour
         IgnoredCameras.Add(trackedCamera);
     }
 
-    private static void SyncCameraStateManager(Camera rootCamera, Camera trackedCamera)
+    private Camera? ResolveRootCamera(Camera trackedCamera)
     {
-        var stateManager = rootCamera.GetComponent<global::CameraStateManager>();
+        var parent = trackedCamera.transform.parent;
+        if (parent == null)
+        {
+            ClearRigCacheIfTracked(trackedCamera);
+            return null;
+        }
+        if (_cachedTracked == trackedCamera && _cachedRoot != null && _cachedRoot.transform == parent)
+            return _cachedRoot;
+        var root = parent.GetComponent<Camera>();
+        if (root != null)
+            RefreshRigCache(root, trackedCamera);
+        else
+            ClearRigCacheIfTracked(trackedCamera);
+        return root;
+    }
+
+    private void RefreshRigCache(Camera rootCamera, Camera trackedCamera) =>
+        CacheRig(rootCamera, trackedCamera,
+            rootCamera.GetComponent<UniversalAdditionalCameraData>(),
+            trackedCamera.GetComponent<UniversalAdditionalCameraData>(),
+            rootCamera.GetComponent<global::CameraStateManager>());
+
+    private void CacheRig(
+        Camera? rootCamera,
+        Camera? trackedCamera,
+        UniversalAdditionalCameraData? rootData,
+        UniversalAdditionalCameraData? trackedData,
+        global::CameraStateManager? rootStateManager)
+    {
+        _cachedRoot = rootCamera;
+        _cachedTracked = trackedCamera;
+        _cachedRootData = rootData;
+        _cachedTrackedData = trackedData;
+        _cachedRootStateManager = rootStateManager;
+    }
+
+    private void ClearRigCache() => CacheRig(null, null, null, null, null);
+
+    private void ClearRigCacheIfTracked(Camera trackedCamera)
+    {
+        if (_cachedTracked == trackedCamera || _cachedTracked == null)
+            ClearRigCache();
+    }
+
+    private void EnsureRigCache(Camera rootCamera, Camera trackedCamera)
+    {
+        if (_cachedRoot != rootCamera || _cachedTracked != trackedCamera)
+        {
+            RefreshRigCache(rootCamera, trackedCamera);
+            return;
+        }
+        if (!ReferenceEquals(_cachedRootData, null) && _cachedRootData == null)
+            _cachedRootData = rootCamera.GetComponent<UniversalAdditionalCameraData>();
+        if (!ReferenceEquals(_cachedTrackedData, null) && _cachedTrackedData == null)
+            _cachedTrackedData = trackedCamera.GetComponent<UniversalAdditionalCameraData>();
+        if (!ReferenceEquals(_cachedRootStateManager, null) && _cachedRootStateManager == null)
+            _cachedRootStateManager = rootCamera.GetComponent<global::CameraStateManager>();
+    }
+
+    private void SyncCameraStateManager(Camera rootCamera, Camera trackedCamera)
+    {
+        EnsureRigCache(rootCamera, trackedCamera);
+        var stateManager = _cachedRootStateManager;
         if (stateManager != null && stateManager.mainCamera != trackedCamera)
             stateManager.mainCamera = trackedCamera;
         var singleton = global::SceneSingleton<global::CameraStateManager>.i;
@@ -224,10 +297,11 @@ public class VrCameraManager : MonoBehaviour
     // top of the pipeline's MSAA; a fresh tracked camera would default to none.
     // The stack's base camera owns these settings, so mirror them every update
     // (cheap assignments) and honour the VR preferences live.
-    internal static void SyncBaseCameraSettings(Camera rootCamera, Camera trackedCamera)
+    internal void SyncBaseCameraSettings(Camera rootCamera, Camera trackedCamera)
     {
-        var root = rootCamera.GetComponent<UniversalAdditionalCameraData>();
-        var tracked = trackedCamera.GetComponent<UniversalAdditionalCameraData>();
+        EnsureRigCache(rootCamera, trackedCamera);
+        var root = _cachedRootData;
+        var tracked = _cachedTrackedData;
         if (root == null || tracked == null)
             return;
         var mode = ModConfiguration.Instance.VrGameAntialiasing.Value ? root.antialiasing : AntialiasingMode.None;

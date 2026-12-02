@@ -110,7 +110,8 @@ RenderTexture Screen(string name, bool created = true, int samples = 2)
     return texture;
 }
 bool Storage(RenderTexture t, int samples, GraphicsFormat format, bool mips) => t.antiAliasing == samples && t.graphicsFormat == format && t.useMipMap == mips && t.autoGenerateMips;
-bool Mipmapped(RenderTexture t) => Storage(t, 1, CockpitScreenFilter.MipmappedFormat, true) && t.filterMode == FilterMode.Trilinear && t.anisoLevel == CockpitScreenFilter.AnisoLevel;
+bool Mipmapped(RenderTexture t, GraphicsFormat format = CockpitScreenFilter.PreferredMipmappedFormat) =>
+    Storage(t, 1, format, true) && t.filterMode == FilterMode.Trilinear && t.anisoLevel == CockpitScreenFilter.AnisoLevel;
 bool AsShipped(RenderTexture t, int samples = 2) => Storage(t, samples, GraphicsFormat.R8G8B8A8_SRGB, false) && t.filterMode == FilterMode.Bilinear && t.anisoLevel == 0;
 bool AnisotropicOnly(RenderTexture t, int samples = 2) => Storage(t, samples, GraphicsFormat.R8G8B8A8_SRGB, false) && t.filterMode == FilterMode.Bilinear && t.anisoLevel == CockpitScreenFilter.AnisoLevel;
 
@@ -121,7 +122,7 @@ CockpitScreenFilter.Track(tactical, interfaceOnly: true);
 Check(AsShipped(tactical) && tactical.Releases == 0, "Outside VR a tracked screen keeps what the game shipped");
 CockpitScreenFilter.Sync(true);
 Check(Mipmapped(tactical) && tactical.IsCreated() && tactical.Releases == 1 && tactical.Creates == 1,
-    "In VR the tactical screen is rebuilt once: single-sampled half-float colour with mipmaps, trilinear and anisotropic filtering");
+    "In VR the tactical screen is rebuilt once: single-sampled packed linear float colour with mipmaps, trilinear and anisotropic filtering");
 CockpitScreenFilter.Sync(true);
 CockpitScreenFilter.Track(tactical, interfaceOnly: true);
 Check(tactical.Releases == 1 && tactical.Creates == 1, "It is not rebuilt again while nothing changes");
@@ -142,14 +143,39 @@ CockpitScreenFilter.Sync(true);
 Check(AnisotropicOnly(window, 1) && tactical.Releases == 2, "A destroyed screen is forgotten without being touched");
 CockpitScreenFilter.Sync(false);
 
-// A device without half-float render targets: anisotropic filtering only, nothing rebuilt.
+// A device without 32-bit packed float targets falls back to 64-bit half-float.
+SystemInfo.PackedFloatTargets = false;
+var halfFloatFallback = Screen("half-float fallback");
+CockpitScreenFilter.Track(halfFloatFallback, interfaceOnly: true);
+CockpitScreenFilter.Sync(true);
+Check(Mipmapped(halfFloatFallback, CockpitScreenFilter.FallbackMipmappedFormat) && halfFloatFallback.IsCreated() &&
+      halfFloatFallback.Releases == 1 && halfFloatFallback.Creates == 1,
+    "Without packed 32-bit float targets the tactical screen falls back to half-float mipmaps");
+CockpitScreenFilter.Sync(false);
+Check(AsShipped(halfFloatFallback), "and the half-float fallback restores cleanly");
+SystemInfo.PackedFloatTargets = true;
+
+// A device that reports packed float support but refuses creation falls back to 64-bit half-float without warning.
+Debug.Warnings.Clear();
+var refusedPacked = Screen("refuses packed float");
+refusedPacked.RefuseFormat = CockpitScreenFilter.PreferredMipmappedFormat;
+CockpitScreenFilter.Track(refusedPacked, interfaceOnly: true);
+CockpitScreenFilter.Sync(true);
+Check(Mipmapped(refusedPacked, CockpitScreenFilter.FallbackMipmappedFormat) && refusedPacked.IsCreated() && Debug.Warnings.Count == 0,
+    "A refused 32-bit packed rebuild falls back to half-float with GPU storage intact and no warning");
+CockpitScreenFilter.Sync(false);
+Check(AsShipped(refusedPacked), "and restores cleanly");
+
+// A device without any float render targets: anisotropic filtering only, nothing rebuilt.
+SystemInfo.PackedFloatTargets = false;
 SystemInfo.FloatTargets = false;
 var plain = Screen("no float targets");
 CockpitScreenFilter.Track(plain, interfaceOnly: true);
 CockpitScreenFilter.Sync(true);
-Check(AnisotropicOnly(plain) && plain.Releases == 0, "Without half-float targets the tactical screen keeps its storage and gains anisotropic filtering");
+Check(AnisotropicOnly(plain) && plain.Releases == 0, "Without float targets the tactical screen keeps its storage and gains anisotropic filtering");
 CockpitScreenFilter.Sync(false);
 Check(AsShipped(plain), "and restores");
+SystemInfo.PackedFloatTargets = true;
 SystemInfo.FloatTargets = true;
 
 // A device that refuses to create the mipmapped form.

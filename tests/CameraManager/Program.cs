@@ -117,9 +117,66 @@ update();
 Check(!VrCameraManager.IgnoredCameras.Contains(menu), "Destroyed menu is released without a UI manager callback");
 Check(!Buffer().Any(c => ReferenceEquals(c, menu)), "Shrinking camera buffer clears old scene references");
 for (var i = 0; i < 1000; i++) update();
+var callsBefore = GameObject.GetComponentCalls;
 var before = GC.GetAllocatedBytesForCurrentThread();
 for (var i = 0; i < 10000; i++) update();
 Check(GC.GetAllocatedBytesForCurrentThread() == before, "Stable source discovery and registry pruning allocate no managed memory in boundary fixture");
+Check(GameObject.GetComponentCalls == callsBefore, "Steady-state tracked view updates do not re-query GetComponent");
+
+// Replacing cached rig components re-resolves safely and then stays cached.
+originalData.Destroyed = true;
+var replacementRootData = main.gameObject.AddComponent<UniversalAdditionalCameraData>();
+replacementRootData.antialiasing = AntialiasingMode.TemporalAntiAliasing;
+replacementRootData.antialiasingQuality = AntialiasingQuality.High;
+NOVR.ModConfiguration.Instance.VrGameAntialiasing.Value = true;
+update();
+Check(trackedData.antialiasing == AntialiasingMode.TemporalAntiAliasing &&
+      trackedData.antialiasingQuality == AntialiasingQuality.High,
+    "Destroyed root URP data is re-resolved when replaced");
+callsBefore = GameObject.GetComponentCalls;
+for (var i = 0; i < 200; i++) update();
+Check(GameObject.GetComponentCalls == callsBefore, "Re-resolved rig data remains cached across frames");
+
+trackedData.Destroyed = true;
+var replacementTrackedData = tracked.gameObject.AddComponent<UniversalAdditionalCameraData>();
+update();
+Check(replacementTrackedData.antialiasing == AntialiasingMode.TemporalAntiAliasing &&
+      replacementTrackedData.antialiasingQuality == AntialiasingQuality.High,
+    "Destroyed tracked URP data is re-resolved when replaced");
+
+stateManager.Destroyed = true;
+var replacementStateManager = main.gameObject.AddComponent<CameraStateManager>();
+replacementStateManager.mainCamera = main;
+SceneSingleton<CameraStateManager>.i = replacementStateManager;
+main.enabled = true;
+update();
+Check(ReferenceEquals(replacementStateManager.mainCamera, tracked),
+    "Destroyed root CameraStateManager is re-resolved when replaced");
+
 checks += NearClipChecks.Run(tracked, main);
 checks += FarClipChecks.Run(tracked, main);
+
+// Replacing the whole main-camera rig clears stale cache and resolves the new rig.
+main.Destroyed = true;
+tracked.Destroyed = true;
+update();
+var nextMain = Make("Main Camera");
+nextMain.tag = "MainCamera";
+var nextRootData = nextMain.gameObject.AddComponent<UniversalAdditionalCameraData>();
+nextRootData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+nextRootData.antialiasingQuality = AntialiasingQuality.Low;
+var nextStateManager = nextMain.gameObject.AddComponent<CameraStateManager>();
+nextStateManager.mainCamera = nextMain;
+SceneSingleton<CameraStateManager>.i = nextStateManager;
+update();
+var nextTracked = VrCameraManager.GetTrackedMainCamera(nextMain.gameObject)!;
+var nextTrackedData = nextTracked.GetComponent<UniversalAdditionalCameraData>()!;
+Check(nextTracked != null && !ReferenceEquals(nextTracked, tracked) &&
+      ReferenceEquals(nextStateManager.mainCamera, nextTracked) &&
+      nextTrackedData.antialiasing == AntialiasingMode.SubpixelMorphologicalAntiAliasing &&
+      nextTrackedData.antialiasingQuality == AntialiasingQuality.Low,
+    "Destroyed main rig is cleared and re-resolved cleanly for the next scene rig");
+callsBefore = GameObject.GetComponentCalls;
+for (var i = 0; i < 200; i++) update();
+Check(GameObject.GetComponentCalls == callsBefore, "Replacement rig also updates without GetComponent calls");
 Console.WriteLine($"{checks} source-linked camera manager lifecycle checks passed (Unity boundary doubles; no GPU claim).");

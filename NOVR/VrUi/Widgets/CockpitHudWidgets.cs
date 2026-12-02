@@ -53,6 +53,10 @@ internal sealed partial class CockpitHudWidgets : MonoBehaviour
     private HudWidgetTwoHandGesture _resizeGesture;
     private ConfigEntry<bool> _snap = null!;
     private Font? _font;
+    private Camera? _poseDriverCamera;
+    private bool _hasPoseDriver;
+    private bool _placedCurrentContext;
+    private Transform? _placedGameRoot, _placedUiRoot, _placedEye;
     internal static CockpitHudWidgets? Instance
     {
         get; private set;
@@ -95,8 +99,38 @@ internal sealed partial class CockpitHudWidgets : MonoBehaviour
         _snap = ModConfiguration.Instance.Config.Bind("VR HUD Widgets - Defaults", "Edge snapping", true,
             "Align neighboring widget edges when released nearby. Widget angles stay fixed.");
     }
-    private void OnEnable() => Application.onBeforeRender += Place;
+    private void OnEnable()
+    {
+        _placedCurrentContext = false;
+        _placedGameRoot = _placedUiRoot = _placedEye = null;
+        _poseDriverCamera = null;
+        _hasPoseDriver = false;
+        Application.onBeforeRender += Place;
+    }
     internal static bool Owns(string id) => Instance != null && Instance._aircraft != null && Instance._widgets.ContainsKey(id);
+    internal bool HasVisibleWidgets
+    {
+        get
+        {
+            if (_editing)
+                return true;
+            if (!Available)
+                return false;
+            foreach (var pair in _poses)
+            {
+                var pose = pair.Value;
+                if (!pose.Visible)
+                    continue;
+                if (pose.Anchor == HudWidgetAnchor.Cockpit)
+                    return true;
+                if (_widgets.TryGetValue(pair.Key, out var widget) &&
+                    widget.Root != null && widget.RootGroup != null &&
+                    widget.RootGroup.alpha > .01f && widget.Root.gameObject.activeSelf)
+                    return true;
+            }
+            return false;
+        }
+    }
     internal static bool IsVisible(string id) => Owns(id) && Instance!.PlacementReady(id) && Instance.Ready() && Instance._poses[id].Visible &&
         (Instance._poses[id].Anchor == HudWidgetAnchor.Cockpit || Instance._widgets[id].RootGroup.alpha > .01f && Instance._widgets[id].Root.gameObject.activeSelf);
     internal static bool TryGetContent(string id, out RectTransform content)
@@ -120,6 +154,22 @@ internal sealed partial class CockpitHudWidgets : MonoBehaviour
     }
     private static Vector2 BaseSize(string id) => HudWidgetCatalog.Presentation(id).Size;
 
+    private bool HasPoseDriver(Camera? gameCamera)
+    {
+        if (gameCamera == null)
+        {
+            _poseDriverCamera = null;
+            _hasPoseDriver = false;
+            return false;
+        }
+        if (!ReferenceEquals(gameCamera, _poseDriverCamera) || !_hasPoseDriver)
+        {
+            _poseDriverCamera = gameCamera;
+            _hasPoseDriver = gameCamera.GetComponent<NOVRPoseDriver>() != null;
+        }
+        return _hasPoseDriver;
+    }
+
     private bool Ready()
     {
         var cameraState = SceneSingleton<CameraStateManager>.i;
@@ -129,7 +179,7 @@ internal sealed partial class CockpitHudWidgets : MonoBehaviour
             CameraStateManager.cameraMode == CameraMode.cockpit && NOUIManager.I != null &&
             gameCamera != null && APIBus.CockpitHudCamera != null &&
             cameraState != null && cameraState.followingUnit == _aircraft &&
-            gameCamera.transform.parent == cameraState.transform && gameCamera.GetComponent<NOVRPoseDriver>() != null &&
+            gameCamera.transform.parent == cameraState.transform && HasPoseDriver(gameCamera) &&
             !PlayerSettings.cinematicMode && !DynamicMap.mapMaximized && !CursorManager.GetFlag(CursorFlags.GameMenu);
     }
 
@@ -146,7 +196,7 @@ internal sealed partial class CockpitHudWidgets : MonoBehaviour
             return false;
         var cameraState = SceneSingleton<CameraStateManager>.i;
         if (cameraState == null || cameraState.followingUnit != _aircraft ||
-            gameCamera.transform.parent != cameraState.transform || gameCamera.GetComponent<NOVRPoseDriver>() == null)
+            gameCamera.transform.parent != cameraState.transform || !HasPoseDriver(gameCamera))
             return false;
         gameRoot = gameCamera.transform.parent;
         uiRoot = uiCamera.transform.parent;
@@ -154,13 +204,28 @@ internal sealed partial class CockpitHudWidgets : MonoBehaviour
         return gameRoot != null && uiRoot != null;
     }
 
+    private bool HasWristWidget()
+    {
+        foreach (var pair in _poses)
+            if (pair.Value.Anchor != HudWidgetAnchor.Cockpit)
+                return true;
+        return false;
+    }
+
+    private bool ContextChanged() =>
+        !Space(out var gameRoot, out var uiRoot, out var eye) ||
+        !ReferenceEquals(gameRoot, _placedGameRoot) ||
+        !ReferenceEquals(uiRoot, _placedUiRoot) ||
+        !ReferenceEquals(eye, _placedEye);
+
     private void Update()
     {
         RefreshContext();
         CancelUntrackedWristEdits();
         if (!_initialPlacementDone || _pendingAuxiliaryPlacement)
             InitializeDefaults();
-        Place();
+        if (!_placedCurrentContext || _editing || HasWristWidget() || ContextChanged())
+            Place();
         if (!CanUpdateEdit())
             return;
         for (var i = 0; i < 2; i++)
@@ -598,6 +663,8 @@ internal sealed partial class CockpitHudWidgets : MonoBehaviour
         : null);
         LayerHelper.SetLayerRecursive(root.transform, LayerHelper.GetVrUiLayer());
         _widgets.Add(id, widget);
+        _placedCurrentContext = false;
+        _placedGameRoot = _placedUiRoot = _placedEye = null;
     }
     private static RectTransform Rect(string name, Transform parent, Vector2 size)
     {
@@ -727,9 +794,25 @@ internal sealed partial class CockpitHudWidgets : MonoBehaviour
             }
         }
         PlaceWristDockPreviews(ready && hasSpace, gameRoot, uiRoot, eye);
+        if (ready && !_pendingAuxiliaryPlacement && _widgets.Count > 0)
+        {
+            _placedCurrentContext = true;
+            _placedGameRoot = gameRoot;
+            _placedUiRoot = uiRoot;
+            _placedEye = eye;
+        }
+        else
+        {
+            _placedCurrentContext = false;
+            _placedGameRoot = _placedUiRoot = _placedEye = null;
+        }
     }
     private void OnDestroy()
     {
+        _placedCurrentContext = false;
+        _placedGameRoot = _placedUiRoot = _placedEye = null;
+        _poseDriverCamera = null;
+        _hasPoseDriver = false;
         if (Instance == this)
             Instance = null;
     }

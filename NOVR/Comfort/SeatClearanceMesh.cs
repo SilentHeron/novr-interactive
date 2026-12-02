@@ -18,6 +18,7 @@ internal sealed class SeatClearanceMesh : IDisposable
     private readonly MeshRenderer _renderer;
     private readonly Mesh _original, _cut;
     private readonly List<Material> _materials = new();
+    private (Material? Material, Shader? Shader)[] _validatedMaterials = Array.Empty<(Material?, Shader?)>();
     private readonly Vector3[] _positions, _normals;
     private readonly Vector4[] _tangents;
     private readonly Color[] _colors;
@@ -109,7 +110,39 @@ internal sealed class SeatClearanceMesh : IDisposable
         // A damage skin or another mod may replace materials after discovery.
         // Recheck without cloning/editing a material or allocating per frame.
         _renderer.GetSharedMaterials(_materials);
-        return SeatMaterialPolicy.AreEligible(_materials, _original.subMeshCount);
+        var subMeshes = _original.subMeshCount;
+        if (subMeshes < 1 || _materials.Count != subMeshes)
+            return false;
+        if (_validatedMaterials.Length != subMeshes)
+            _validatedMaterials = new (Material?, Shader?)[subMeshes];
+        for (var i = 0; i < subMeshes; i++)
+        {
+            var material = _materials[i];
+            if (material == null)
+            {
+                _validatedMaterials[i] = default;
+                return false;
+            }
+            var shader = material.shader;
+            if (shader == null)
+            {
+                _validatedMaterials[i] = default;
+                return false;
+            }
+            var cached = _validatedMaterials[i];
+            if (!ReferenceEquals(material, cached.Material) || !ReferenceEquals(shader, cached.Shader))
+            {
+                if (!SeatMaterialPolicy.IsStaticEligible(material, shader))
+                {
+                    _validatedMaterials[i] = default;
+                    return false;
+                }
+                _validatedMaterials[i] = (material, shader);
+            }
+            if (!SeatMaterialPolicy.IsDynamicEligible(material))
+                return false;
+        }
+        return true;
     }
 
     internal void Prepare(Vector3 headWorld, float radius)

@@ -90,8 +90,10 @@ namespace UnityEngine
             components.Add(c);
             return c;
         }
+        internal static int GetComponentCalls;
         public T? GetComponent<T>() where T : Component
         {
+            GetComponentCalls++;
             foreach (var c in components)
                 if (c != null && c is T found)
                     return found;

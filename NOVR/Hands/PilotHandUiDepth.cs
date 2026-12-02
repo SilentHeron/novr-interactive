@@ -13,6 +13,8 @@ namespace NOVR.MotionControls;
 [DefaultExecutionOrder(11000)]
 internal sealed class PilotHandUiDepth : MonoBehaviour
 {
+    internal static readonly int SurfacePropertyId = Shader.PropertyToID("_Surface");
+
     private sealed class Proxy : IDisposable
     {
         internal readonly SkinnedMeshRenderer Source, Renderer;
@@ -71,7 +73,7 @@ internal sealed class PilotHandUiDepth : MonoBehaviour
             // a panel. Gloves remain opaque; their visible surface owns contact.
             Source.GetSharedMaterials(_sourceMaterials);
             foreach (var material in _sourceMaterials)
-                if (material == null || material.HasProperty("_Surface") && material.GetFloat("_Surface") >= .5f)
+                if (material == null || material.HasProperty(SurfacePropertyId) && material.GetFloat(SurfacePropertyId) >= .5f)
                 {
                     Hide();
                     return;
@@ -82,6 +84,7 @@ internal sealed class PilotHandUiDepth : MonoBehaviour
             var sourceRotation = sourceTransform.rotation;
             var sourceInverseRotation = Quaternion.Inverse(sourceRotation);
             var sourceScale = sourceTransform.lossyScale;
+            var worldToSource = sourceTransform.worldToLocalMatrix;
             if (_root.parent != uiRoot)
                 _root.SetParent(uiRoot, false);
             _root.localPosition = gameRoot.InverseTransformPoint(sourceTransform.position);
@@ -95,7 +98,7 @@ internal sealed class PilotHandUiDepth : MonoBehaviour
                     Hide();
                     return;
                 }
-                _bones[i].localPosition = sourceTransform.InverseTransformPoint(source.position);
+                _bones[i].localPosition = worldToSource.MultiplyPoint3x4(source.position);
                 _bones[i].localRotation = sourceInverseRotation * source.rotation;
                 _bones[i].localScale = Divide(source.lossyScale, sourceScale);
             }
@@ -150,7 +153,7 @@ internal sealed class PilotHandUiDepth : MonoBehaviour
                 supported &= material.HasProperty(property);
             if (supported)
             {
-                material.SetFloat("_Surface", 0);
+                material.SetFloat(SurfacePropertyId, 0);
                 material.SetFloat("_ZWrite", 1);
                 material.SetFloat("_SrcBlend", (float)BlendMode.Zero);
                 material.SetFloat("_DstBlend", (float)BlendMode.One);
@@ -180,8 +183,10 @@ internal sealed class PilotHandUiDepth : MonoBehaviour
         var uiCamera = APIBus.CockpitHudCamera;
         var gameRoot = gameCamera != null ? gameCamera.transform.parent : null;
         var uiRoot = uiCamera != null ? uiCamera.transform.parent : null;
+        var widgets = CockpitHudWidgets.Instance;
         var ready = UnityEngine.XR.XRSettings.enabled && gameRoot != null && uiRoot != null &&
-            CockpitHudWidgets.Instance?.Available == true && CameraStateManager.cameraMode == CameraMode.cockpit;
+            widgets != null && widgets.Available && widgets.HasVisibleWidgets &&
+            CameraStateManager.cameraMode == CameraMode.cockpit;
         if (!ready)
         {
             Hide();

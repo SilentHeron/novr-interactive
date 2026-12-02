@@ -114,7 +114,12 @@ namespace UnityEngine
     public class CanvasRenderer
     {
         public float Alpha = 1;
-        public float GetInheritedAlpha() => Alpha;
+        public int InheritedAlphaCalls;
+        public float GetInheritedAlpha()
+        {
+            InheritedAlphaCalls++;
+            return Alpha;
+        }
     }
     public readonly record struct Rect(float width, float height)
     {

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -17,6 +18,8 @@ internal enum HudElementKind
 internal sealed class HudElementStyle : BaseMeshEffect
 {
     internal static readonly HashSet<HudElementStyle> Elements = new();
+    private static readonly HashSet<HudElementStyle> GroupedElements = new();
+    private static readonly HashSet<HudElementStyle> DirtyElements = new();
     internal HudElementKind Kind;
     internal Transform? Group;
     internal Graphic Source => graphic;
@@ -29,7 +32,7 @@ internal sealed class HudElementStyle : BaseMeshEffect
     // The size settings every scale is derived from. They are the same for all
     // elements, and each unit marker carries a styled graphic, so the per-frame
     // refresh reads them once (RefreshAll) instead of once per element.
-    private readonly struct Factors
+    private readonly struct Factors : IEquatable<Factors>
     {
         internal readonly float Marker, Label, Reticle, Weapon, FlightHud, Follow;
         internal readonly bool Vr;
@@ -52,8 +55,28 @@ internal sealed class HudElementStyle : BaseMeshEffect
             Vr = vr;
         }
         internal static Factors Read() => new(ModConfiguration.Instance, XRSettings.enabled);
+        public bool Equals(Factors other) =>
+            Marker == other.Marker && Label == other.Label && Reticle == other.Reticle &&
+            Weapon == other.Weapon && FlightHud == other.FlightHud && Follow == other.Follow && Vr == other.Vr;
+        public override bool Equals(object? obj) => obj is Factors other && Equals(other);
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                var hash = Marker.GetHashCode();
+                hash = (hash * 397) ^ Label.GetHashCode();
+                hash = (hash * 397) ^ Reticle.GetHashCode();
+                hash = (hash * 397) ^ Weapon.GetHashCode();
+                hash = (hash * 397) ^ FlightHud.GetHashCode();
+                hash = (hash * 397) ^ Follow.GetHashCode();
+                hash = (hash * 397) ^ Vr.GetHashCode();
+                return hash;
+            }
+        }
     }
     private static Factors _frame;
+    private static Factors _previousFactors;
+    private static bool _hasFactors;
 
     // One formula for both uses: the live value when a mesh is built, and the
     // per-frame change test against the factors RefreshAll read.
@@ -76,12 +99,23 @@ internal sealed class HudElementStyle : BaseMeshEffect
         var style = graphic.GetComponent<HudElementStyle>();
         if (style == null)
             style = graphic.gameObject.AddComponent<HudElementStyle>();
-        style.Kind = kind;
-        style.Group = group;
         // Cargo readouts live under the already-scaled HMD; missile/laser
         // widgets live directly under HUDCenter and need the master factor here.
-        style._flightScaleInherited = kind == HudElementKind.Weapon &&
+        var flightScaleInherited = kind == HudElementKind.Weapon &&
             (graphic.GetComponentInParent<NOVRHMDBehavior>() != null || graphic.GetComponentInParent<HUDAppManager>() != null);
+        var changed = style.Kind != kind || !ReferenceEquals(style.Group, group) ||
+            style._flightScaleInherited != flightScaleInherited;
+        style.Kind = kind;
+        style.Group = group;
+        style._flightScaleInherited = flightScaleInherited;
+        if (Elements.Contains(style) && changed)
+        {
+            if (group != null)
+                GroupedElements.Add(style);
+            else
+                GroupedElements.Remove(style);
+            DirtyElements.Add(style);
+        }
         return style;
     }
     internal void SetAircraftLabelAffiliation(AircraftLabelAffiliation affiliation)
@@ -96,11 +130,16 @@ internal sealed class HudElementStyle : BaseMeshEffect
             _text.havePropertiesChanged = true;
         else
             graphic.SetVerticesDirty();
+        if (Elements.Contains(this))
+            DirtyElements.Add(this);
     }
     protected override void OnEnable()
     {
         base.OnEnable();
         Elements.Add(this);
+        if (Group != null)
+            GroupedElements.Add(this);
+        DirtyElements.Add(this);
         _text = GetComponent<TMP_Text>();
         if (_text != null)
             _text.OnPreRenderText += StyleText;
@@ -114,6 +153,8 @@ internal sealed class HudElementStyle : BaseMeshEffect
             _text.havePropertiesChanged = true;
         }
         Elements.Remove(this);
+        GroupedElements.Remove(this);
+        DirtyElements.Remove(this);
         base.OnDisable();
     }
     // Driven from one place (HudElementStyleDriver) rather than a LateUpdate
@@ -122,6 +163,21 @@ internal sealed class HudElementStyle : BaseMeshEffect
     internal static void RefreshAll()
     {
         _frame = Factors.Read();
+        if (_hasFactors && _frame.Equals(_previousFactors))
+        {
+            if (DirtyElements.Count > 0)
+            {
+                foreach (var element in DirtyElements)
+                    element.Refresh();
+                DirtyElements.Clear();
+            }
+            foreach (var element in GroupedElements)
+                element.Refresh();
+            return;
+        }
+        _previousFactors = _frame;
+        _hasFactors = true;
+        DirtyElements.Clear();
         foreach (var element in Elements)
             element.Refresh();
     }

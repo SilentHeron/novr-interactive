@@ -71,7 +71,9 @@ using (var f = new Fixture())
         left.transform.localPosition += new Vector3(.02f, -.01f, .03f);
         left.transform.localRotation = Quaternion.Euler(scale * .3f, scale * .2f, -scale * .1f);
         left.transform.localScale = Vector3.one * scale;
+        var matrixReads = left.transform.WorldToLocalMatrixReads;
         f.Tick();
+        Check(left.transform.WorldToLocalMatrixReads == matrixReads + 1, "worldToLocalMatrix is hoisted outside the bone loop");
         for (var bone = 0; bone < left.bones.Length; bone++)
         {
             Near(proxies[0].bones[bone].position, f.Ui.TransformPoint(f.Game.InverseTransformPoint(left.bones[bone].position)), "Renderer basis refreshes before all animated bones after scale/rotation changes");
@@ -137,6 +139,12 @@ using (var f = new Fixture())
     Check(Proxies().All(p => !Visible(p)), "Unavailable cockpit widgets hide all depth copies");
     CockpitHudWidgets.Instance.Available = true;
     f.Tick();
+    CockpitHudWidgets.Instance.HasVisibleWidgets = false;
+    f.Tick();
+    Check(Proxies().All(p => !Visible(p)), "Hidden cockpit widgets hide all hand depth copies");
+    CockpitHudWidgets.Instance.HasVisibleWidgets = true;
+    f.Tick();
+    Check(Proxies().All(Visible), "Visible cockpit widgets resume hand depth copies");
     UnityEngine.XR.XRSettings.enabled = false;
     f.Tick();
     Check(Proxies().All(p => !Visible(p)), "Leaving VR hides depth copies");
@@ -248,7 +256,12 @@ using (var f = new Fixture())
     var swapped = new Mesh { subMeshCount = 3 };
     stick.GetComponent<MeshFilter>()!.sharedMesh = swapped;
     Tick();
-    Check(copy.GetComponent<MeshFilter>()!.sharedMesh == swapped && copy.sharedMaterials.Length == 3, "A mirrored or replaced mesh is picked up on the same frame");
+    var cachedMaterials = copy.sharedMaterials;
+    Check(copy.GetComponent<MeshFilter>()!.sharedMesh == swapped && cachedMaterials.Length == 3, "A mirrored or replaced mesh is picked up on the same frame");
+    var sameCountMesh = new Mesh { subMeshCount = 3 };
+    stick.GetComponent<MeshFilter>()!.sharedMesh = sameCountMesh;
+    Tick();
+    Check(ReferenceEquals(copy.sharedMaterials, cachedMaterials), "Swapping to a mesh with the same subMeshCount reuses the cached material array");
     stick.sharedMaterials[0].renderQueue = 3000;
     Tick();
     Check(Drawn(copy), "A material change on an existing part waits for the periodic pass");
@@ -276,6 +289,7 @@ using (var f = new Fixture())
         (() => NOVR.ModConfiguration.Instance.ControlsHideWidgets.Value = false, () => NOVR.ModConfiguration.Instance.ControlsHideWidgets.Value = true, "the setting is off"),
         (() => CameraStateManager.cameraMode = CameraMode.external, () => CameraStateManager.cameraMode = CameraMode.cockpit, "the view is outside the cockpit"),
         (() => CockpitHudWidgets.Instance!.Available = false, () => CockpitHudWidgets.Instance!.Available = true, "the widgets are not up"),
+        (() => CockpitHudWidgets.Instance!.HasVisibleWidgets = false, () => CockpitHudWidgets.Instance!.HasVisibleWidgets = true, "all widgets are hidden"),
         (() => UnityEngine.XR.XRSettings.enabled = false, () => UnityEngine.XR.XRSettings.enabled = true, "VR is off"),
         (() => MotionControlVisuals.ActiveRoot = null, () => MotionControlVisuals.ActiveRoot = controls, "the controls are hidden"),
     })

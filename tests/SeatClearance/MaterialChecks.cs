@@ -48,6 +48,19 @@ internal static class MaterialChecks
         var glass = new Material { name = "UtilityHelo1_glass_int", shader = new Shader { name = "Shader Graphs/canopy_int" }, renderQueue = 2950 };
         Check(!SeatMaterialPolicy.AreEligible(new[] { native, glass }, 2), "Mixed seat and glass submeshes leave the whole renderer untouched.");
         Check(!SeatMaterialPolicy.AreEligible(new[] { glass, native }, 2), "Material order cannot bypass mixed-mesh protection.");
+
+        var tagReadsBefore = native.TagReads;
+        Check(SeatMaterialPolicy.IsDynamicEligible(native) && native.TagReads == tagReadsBefore,
+            "Dynamic eligibility check passes steady-state opaque material without reading RenderType tags.");
+        native.renderQueue = 2950;
+        Check(!SeatMaterialPolicy.IsDynamicEligible(native) && native.TagReads == tagReadsBefore,
+            "Dynamic eligibility rejects elevated renderQueue without reading tags.");
+        native.renderQueue = 2000;
+        native.Floats["_Surface"] = 1;
+        Check(!SeatMaterialPolicy.IsDynamicEligible(native), "Dynamic eligibility rejects transparent _Surface via property ID.");
+        native.Floats["_Surface"] = 0;
+        Check(SeatMaterialPolicy.IsStaticEligible(native, native.shader!), "Static eligibility accepts opaque seat material and shader.");
+        Check(!SeatMaterialPolicy.IsStaticEligible(glass, glass.shader!), "Static eligibility rejects window material and shader.");
         return passed;
     }
 }

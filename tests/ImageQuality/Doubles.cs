@@ -36,9 +36,15 @@ namespace UnityEngine
     }
     public static class SystemInfo
     {
+        public static bool PackedFloatTargets = true;
         public static bool FloatTargets = true;
         public static bool IsFormatSupported(Experimental.Rendering.GraphicsFormat format, Experimental.Rendering.FormatUsage usage) =>
-            format != Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat || FloatTargets;
+            format switch
+            {
+                Experimental.Rendering.GraphicsFormat.B10G11R11_UFloatPack32 => PackedFloatTargets,
+                Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat => FloatTargets,
+                _ => true,
+            };
     }
     public static class Mathf
     {
@@ -138,6 +144,7 @@ namespace UnityEngine
         public bool Temporary;
         // Test controls: whether Create succeeds with or without mipmaps.
         public static bool FailNextCreate;
+        public Experimental.Rendering.GraphicsFormat? RefuseFormat;
         public bool RefuseMipmaps;
         public bool useMipMap, autoGenerateMips = true;
         public int antiAliasing = 1, Creates, Releases;
@@ -160,7 +167,7 @@ namespace UnityEngine
         public bool Create()
         {
             Creates++;
-            if (FailNextCreate || RefuseMipmaps && useMipMap)
+            if (FailNextCreate || RefuseMipmaps && useMipMap || RefuseFormat == graphicsFormat)
             {
                 FailNextCreate = false;
                 return false;
@@ -237,7 +244,7 @@ namespace UnityEngine
 }
 namespace UnityEngine.Experimental.Rendering
 {
-    public enum GraphicsFormat { None, R8G8B8A8_SRGB, R8G8B8A8_UNorm, RGBA_DXT1_SRGB, RGBA_DXT1_UNorm, R16G16B16A16_SFloat }
+    public enum GraphicsFormat { None, R8G8B8A8_SRGB, R8G8B8A8_UNorm, RGBA_DXT1_SRGB, RGBA_DXT1_UNorm, B10G11R11_UFloatPack32, R16G16B16A16_SFloat }
     public enum FormatUsage { Sample, Render }
     [Flags]
     public enum TextureCreationFlags { None = 0, MipChain = 1, DontInitializePixels = 4 }

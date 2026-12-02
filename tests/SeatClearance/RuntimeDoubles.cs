@@ -53,7 +53,20 @@ namespace UnityEngine
     }
     internal sealed class Shader
     {
+        private static readonly Dictionary<string, int> PropertyIds = new();
+        private static readonly List<string> PropertyNames = new();
         internal string name = "Universal Render Pipeline/Lit";
+        internal static int PropertyToID(string name)
+        {
+            if (PropertyIds.TryGetValue(name, out var id))
+                return id;
+            id = PropertyNames.Count;
+            PropertyNames.Add(name);
+            PropertyIds[name] = id;
+            return id;
+        }
+        internal static string? PropertyName(int id) =>
+            (uint)id < (uint)PropertyNames.Count ? PropertyNames[id] : null;
     }
     internal sealed class Material
     {
@@ -61,11 +74,20 @@ namespace UnityEngine
         internal Shader? shader = new();
         internal int renderQueue = 2000;
         internal string RenderType = "Opaque";
+        internal int TagReads;
         internal readonly Dictionary<string, float> Floats = new() { ["_Surface"] = 0 };
         internal readonly HashSet<string> Keywords = new();
-        internal string GetTag(string tag, bool searchFallback, string defaultValue) => RenderType;
+        internal string GetTag(string tag, bool searchFallback, string defaultValue)
+        {
+            TagReads++;
+            return RenderType;
+        }
         internal bool HasProperty(string property) => Floats.ContainsKey(property);
+        internal bool HasProperty(int propertyId) =>
+            Shader.PropertyName(propertyId) is string property && Floats.ContainsKey(property);
         internal float GetFloat(string property) => Floats[property];
+        internal float GetFloat(int propertyId) =>
+            Floats[Shader.PropertyName(propertyId) ?? throw new KeyNotFoundException()];
         internal bool IsKeywordEnabled(string keyword) => Keywords.Contains(keyword);
     }
     internal sealed class SkinnedMeshRenderer;

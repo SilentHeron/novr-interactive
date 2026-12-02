@@ -176,6 +176,26 @@ try
     Fresh("Circle", "again").Shape.Value = GazeCueShape.Circle;
     Check(Fresh(null, "again").Shape.Value == GazeCueShape.Circle, "A circle picked after the switch stays a circle");
     CandidateChecks.Run(Check);
+    CandidateChecks.ResetContext();
+    DynamicMap.GetFactionModeCalls = 0;
+    var outSide = CandidateChecks.Marker(new Vector3(200, 0, 1000));
+    var outAft = CandidateChecks.Marker(new Vector3(0, 0, -1000));
+    var outHud = CandidateChecks.Hud(outSide, outAft);
+    Check(!TargetCueCandidates.Nearby(outHud) && TargetCueCandidates.Pick(outHud) == null,
+        "out-of-cone markers yield no candidate");
+    Check(outSide.image!.canvasRenderer.InheritedAlphaCalls == 0 && outAft.image!.canvasRenderer.InheritedAlphaCalls == 0 &&
+        SceneSingleton<TargetListSelector>.i!.CheckExclusionsCalls == 0 && DynamicMap.GetFactionModeCalls == 0,
+        "out-of-cone markers skip GetInheritedAlpha, CheckExclusions, and GetFactionMode");
+    CandidateChecks.ResetContext();
+    DynamicMap.GetFactionModeCalls = 0;
+    var firstInCone = CandidateChecks.Marker(new Vector3(30, 0, 1000));
+    var secondInCone = CandidateChecks.Marker(new Vector3(0, 0, 1000));
+    var earlyHud = CandidateChecks.Hud(firstInCone, secondInCone);
+    Check(TargetCueCandidates.Nearby(earlyHud), "Nearby finds first eligible marker in cone");
+    Check(firstInCone.image!.canvasRenderer.InheritedAlphaCalls == 1 && secondInCone.image!.canvasRenderer.InheritedAlphaCalls == 0 &&
+        SceneSingleton<TargetListSelector>.i!.CheckExclusionsCalls == 1 && DynamicMap.GetFactionModeCalls == 1,
+        "Nearby exits early on first eligible marker without checking remaining markers");
+    Check(TargetCueCandidates.Pick(earlyHud) == secondInCone, "Pick still ranks all in-cone markers to pick closest alignment");
     SelectionChecks.Run(Check);
     OffsetRayChecks.Run(Check);
     Console.WriteLine($"PASS: {count} gaze-cue settings/default/geometry/candidate checks.");

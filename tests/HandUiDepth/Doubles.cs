@@ -73,6 +73,7 @@ namespace UnityEngine
     public sealed class Transform : Component
     {
         internal readonly List<Transform> Children = new();
+        internal int WorldToLocalMatrixReads;
         public Transform? parent;
         public Vector3 localPosition, localScale = Vector3.one;
         public Quaternion localRotation = Quaternion.identity;
@@ -97,6 +98,14 @@ namespace UnityEngine
             }
         }
         public Vector3 lossyScale => new(TransformVector(Vector3.right).magnitude, TransformVector(Vector3.up).magnitude, TransformVector(Vector3.forward).magnitude);
+        public Matrix4x4 worldToLocalMatrix
+        {
+            get
+            {
+                WorldToLocalMatrixReads++;
+                return new(this);
+            }
+        }
         public void SetParent(Transform? next, bool worldPositionStays)
         {
             parent?.Children.Remove(this);
@@ -148,6 +157,13 @@ namespace UnityEngine
         public static Quaternion Euler(float x, float y, float z) => From(System.Numerics.Quaternion.CreateFromYawPitchRoll(y * MathF.PI / 180, x * MathF.PI / 180, z * MathF.PI / 180));
     }
     public readonly record struct Bounds(Vector3 center, Vector3 size);
+    public readonly struct Matrix4x4
+    {
+        private readonly Transform? _inverseOf;
+        internal Matrix4x4(Transform inverseOf) => _inverseOf = inverseOf;
+        public Vector3 MultiplyPoint3x4(Vector3 value) =>
+            _inverseOf != null ? _inverseOf.InverseTransformPoint(value) : value;
+    }
     public readonly record struct Color(float r, float g, float b, float a)
     {
         public static Color white => new(1, 1, 1, 1);
@@ -165,9 +181,22 @@ namespace UnityEngine
     }
     public sealed class Shader : Object
     {
+        private static readonly Dictionary<string, int> PropertyIds = new();
+        private static readonly List<string> PropertyNames = new();
         internal static bool Available = true, Forward = true;
         internal static readonly HashSet<string> MissingProperties = new();
         public static Shader? Find(string name) => Available ? new Shader { name = name } : null;
+        public static int PropertyToID(string name)
+        {
+            if (PropertyIds.TryGetValue(name, out var id))
+                return id;
+            id = PropertyNames.Count;
+            PropertyNames.Add(name);
+            PropertyIds[name] = id;
+            return id;
+        }
+        internal static string? PropertyName(int id) =>
+            (uint)id < (uint)PropertyNames.Count ? PropertyNames[id] : null;
     }
     public sealed class Material : Object
     {
@@ -180,9 +209,18 @@ namespace UnityEngine
         internal readonly Dictionary<string, bool> Passes = new();
         public Material(Shader shader) => this.shader = shader;
         public bool HasProperty(string property) => !Shader.MissingProperties.Contains(property);
+        public bool HasProperty(int propertyId) =>
+            Shader.PropertyName(propertyId) is string property && HasProperty(property);
         public int FindPass(string name) => name == "ForwardLit" && Shader.Forward ? 0 : -1;
         public float GetFloat(string property) => Floats.GetValueOrDefault(property);
+        public float GetFloat(int propertyId) =>
+            Shader.PropertyName(propertyId) is string property ? GetFloat(property) : 0;
         public void SetFloat(string property, float value) => Floats[property] = value;
+        public void SetFloat(int propertyId, float value)
+        {
+            if (Shader.PropertyName(propertyId) is string property)
+                Floats[property] = value;
+        }
         public void SetColor(string property, Color value) => Colors[property] = value;
         public void SetTexture(string property, Texture2D value) => Textures[property] = value;
         public void EnableKeyword(string keyword) => Keywords.Add(keyword);
@@ -296,7 +334,9 @@ namespace NOVR.VrUi.SpecialBehavior
 {
     internal sealed class CockpitHudWidgets
     {
-        internal static CockpitHudWidgets? Instance = new(); internal bool Available = true;
+        internal static CockpitHudWidgets? Instance = new();
+        internal bool Available = true;
+        internal bool HasVisibleWidgets = true;
     }
 }
 namespace NOVR

@@ -21,13 +21,16 @@ namespace NOVR.Rendering;
 //   more pixels, which smooth edges better whenever the screen is shrunk.
 // - The device's mipmap generation averages 8-bit sRGB values as plain
 //   numbers, which would dim thin bright symbols on the dark screen to less
-//   than half. Half-float colour is linear, so the same generation is correct.
+//   than half. An opaque cockpit screen needs no destination alpha, so prefer
+//   32-bit packed linear float (B10G11R11_UFloatPack32) to halve bandwidth,
+//   falling back to 64-bit half-float (R16G16B16A16_SFloat) if unsupported.
 // The target window shows the outside world and keeps its format: a float
 // target would let highlights through that the 8-bit one clamps.
 internal static class CockpitScreenFilter
 {
     internal const int AnisoLevel = 8;
-    internal const GraphicsFormat MipmappedFormat = GraphicsFormat.R16G16B16A16_SFloat;
+    internal const GraphicsFormat PreferredMipmappedFormat = GraphicsFormat.B10G11R11_UFloatPack32;
+    internal const GraphicsFormat FallbackMipmappedFormat = GraphicsFormat.R16G16B16A16_SFloat;
 
     private sealed class Screen
     {
@@ -90,27 +93,41 @@ internal static class CockpitScreenFilter
         screen.Filtered = true;
         try
         {
-            if (screen.InterfaceOnly && SystemInfo.IsFormatSupported(MipmappedFormat, FormatUsage.Render))
-            {
-                var created = texture.IsCreated();
-                if (Rebuild(texture, 1, MipmappedFormat, true, true))
-                    texture.filterMode = FilterMode.Trilinear;
-                else
-                {
-                    // This device refused the mipmapped form: back to the
-                    // shipped one, which keeps anisotropic filtering below.
-                    Rebuild(texture, screen.AntiAliasing, screen.Format, screen.UseMipMap, screen.AutoGenerateMips);
-                    if (created && !texture.IsCreated())
-                        texture.Create();
-                    Warn("no mipmaps for " + texture.name);
-                }
-            }
+            if (screen.InterfaceOnly && TryApplyMipmapped(texture, screen))
+                texture.filterMode = FilterMode.Trilinear;
             texture.anisoLevel = AnisoLevel;
         }
         catch (Exception error)
         {
             Warn(error.Message);
         }
+    }
+
+    private static bool TryApplyMipmapped(RenderTexture texture, Screen screen)
+    {
+        var created = texture.IsCreated();
+        var attempted = false;
+        if (TryMipmappedFormat(texture, PreferredMipmappedFormat, created, ref attempted) ||
+            TryMipmappedFormat(texture, FallbackMipmappedFormat, created, ref attempted))
+            return true;
+        if (attempted)
+        {
+            // This device refused every mipmapped form: back to the shipped
+            // one, which keeps anisotropic filtering below.
+            Rebuild(texture, screen.AntiAliasing, screen.Format, screen.UseMipMap, screen.AutoGenerateMips);
+            if (created && !texture.IsCreated())
+                texture.Create();
+            Warn("no mipmaps for " + texture.name);
+        }
+        return false;
+    }
+
+    private static bool TryMipmappedFormat(RenderTexture texture, GraphicsFormat format, bool created, ref bool attempted)
+    {
+        if (!SystemInfo.IsFormatSupported(format, FormatUsage.Render))
+            return false;
+        attempted = true;
+        return Rebuild(texture, 1, format, true, true) && (!created || texture.IsCreated() || texture.Create());
     }
 
     private static void Restore(RenderTexture texture, Screen screen)

@@ -92,6 +92,12 @@ internal static class RuntimeChecks
             Check(!seat.Applied, "LateUpdate recovers an interrupted prior render pass.");
 
             applies = seat.Applies;
+            APIBus.MainCamera = null;
+            RenderPipelineManager.Begin(main);
+            APIBus.MainCamera = main;
+            Check(!seat.Applied && seat.Applies == applies, "Missing main camera restores and never substitutes a mesh.");
+
+            applies = seat.Applies;
             main.stereoTargetEye = StereoTargetEyeMask.None;
             RenderPipelineManager.Begin(main);
             main.stereoTargetEye = StereoTargetEyeMask.Both;

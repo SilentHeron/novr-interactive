@@ -8,6 +8,8 @@ namespace NOVR.Comfort;
 // native canopy shaders report _Surface = 0 despite rendering in a glass queue.
 internal static class SeatMaterialPolicy
 {
+    private static readonly int SurfacePropertyId = Shader.PropertyToID("_Surface");
+
     internal static bool AreEligible(IReadOnlyList<Material> materials, int subMeshes)
     {
         // Extra material slots redraw the last submesh. Missing slots and mixed
@@ -17,18 +19,25 @@ internal static class SeatMaterialPolicy
         for (var i = 0; i < materials.Count; i++)
         {
             var material = materials[i];
-            if (material == null || material.shader == null ||
-                IsWindow(material.name) || IsWindow(material.shader.name) ||
-                material.renderQueue < 0 || material.renderQueue > 2500 ||
-                material.GetTag("RenderType", false, "") != "Opaque" ||
-                material.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT") ||
-                material.IsKeywordEnabled("_ALPHABLEND_ON") ||
-                material.IsKeywordEnabled("_ALPHAPREMULTIPLY_ON") ||
-                (material.HasProperty("_Surface") && material.GetFloat("_Surface") != 0))
+            if (material == null)
+                return false;
+            var shader = material.shader;
+            if (shader == null || !IsStaticEligible(material, shader) || !IsDynamicEligible(material))
                 return false;
         }
         return true;
     }
+
+    internal static bool IsStaticEligible(Material material, Shader shader) =>
+        !IsWindow(material.name) && !IsWindow(shader.name) &&
+        material.GetTag("RenderType", false, "") == "Opaque";
+
+    internal static bool IsDynamicEligible(Material material) =>
+        material.renderQueue >= 0 && material.renderQueue <= 2500 &&
+        !material.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT") &&
+        !material.IsKeywordEnabled("_ALPHABLEND_ON") &&
+        !material.IsKeywordEnabled("_ALPHAPREMULTIPLY_ON") &&
+        (!material.HasProperty(SurfacePropertyId) || material.GetFloat(SurfacePropertyId) == 0);
 
     private static bool IsWindow(string name) =>
         name.IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0 ||
