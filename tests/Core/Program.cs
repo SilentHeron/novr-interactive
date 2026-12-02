@@ -202,7 +202,7 @@ Check("VTOL-style throttle leaves target selection to the stick hand", () =>
 {
     var layout = ThrottleBindingProfiles.Get(ThrottleBindingLayout.VtolStyle);
     True(layout.Brake == ControllerButton.Trigger && layout.Countermeasures == ControllerButton.Primary);
-    True(layout.Target == ControllerButton.None && layout.NextCountermeasure == ControllerButton.Secondary);
+    True(layout.Target == ControllerButton.None && layout.NextCountermeasure == ControllerButton.SecondaryOrStickClick);
     True(!ThrottleBindingProfiles.Conflicts(layout, true) && !ThrottleBindingProfiles.Conflicts(layout, false));
 });
 Check("Frame B unselects and Y cycles without changing Touch B weapon cycling", () =>

@@ -47,6 +47,8 @@ public static class NovrPackage
             using var input = entry.Open();
             using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             var entryBytes = CopyBounded(input, output, buffer, ref totalExtracted, maxExpandedBytes, cancellationToken);
+            if (entryBytes != entry.Length)
+                throw new InvalidDataException("NOVR package entry size does not match its archive header: " + entry.FullName + ".");
             if (entryBytes == 0 && RequiredFiles.Contains(entry.FullName, StringComparer.Ordinal))
                 throw new InvalidDataException("NOVR package is missing " + entry.FullName + ".");
         }
@@ -104,6 +106,8 @@ public static class NovrPackage
                     continue;
                 using var input = entry.Open();
                 var entryBytes = CopyBounded(input, Stream.Null, buffer, ref totalActual, maxExpandedBytes, CancellationToken.None);
+                if (entryBytes != entry.Length)
+                    throw new InvalidDataException("NOVR package entry size does not match its archive header: " + entry.FullName + ".");
                 if (entryBytes == 0 && RequiredFiles.Contains(entry.FullName, StringComparer.Ordinal))
                     throw new InvalidDataException("NOVR package is missing " + entry.FullName + ".");
             }
@@ -123,6 +127,8 @@ public static class NovrPackage
             totalRead += read;
         }
         if (totalRead > maxBytes)
+            throw new InvalidDataException(tooLargeMessage);
+        if (totalRead != entry.Length)
             throw new InvalidDataException(tooLargeMessage);
         using var memory = new MemoryStream(buffer, 0, totalRead, writable: false);
         using var reader = new StreamReader(memory);

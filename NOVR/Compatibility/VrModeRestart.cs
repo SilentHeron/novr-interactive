@@ -13,7 +13,7 @@ internal static class VrModeRestart
 {
     internal const string FlatFallback = "To play without VR, add -novr-flat to the game's launch options.";
     internal const string VrFallback = "To play in VR, remove -novr-flat from the game's launch options.";
-    internal static Action? BeforeQuit;
+    internal static Action? BeforeQuit { get; set; }
     private static bool _started;
 
     // Null once the replacement has started and this game is closing;

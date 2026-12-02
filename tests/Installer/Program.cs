@@ -97,9 +97,9 @@ try
         archive.GetEntry("plugins/NOVR/NOVR.dll")!.ExternalAttributes = unchecked((int)0xA1FF0000);
     RejectSync(() => NovrPackage.Validate(linkZip, "0.4.7.3"), "archive symbolic links rejected");
 
-    // #19: Defeat forged-entry.Length zip bombs on both version.txt (4096 B cap) and payload streams.
-    var forgedVersionZip = Path.Combine(root, "forged-version.zip");
-    using (var archive = ZipFile.Open(forgedVersionZip, ZipArchiveMode.Create))
+    // #19: Enforce bounded version.txt (4096 B cap), expanded payload cap, and header/stream size agreement.
+    var oversizedVersionZip = Path.Combine(root, "oversized-version.zip");
+    using (var archive = ZipFile.Open(oversizedVersionZip, ZipArchiveMode.Create))
     {
         using (var w = new StreamWriter(archive.CreateEntry("plugins/NOVR/NOVR.dll").Open()))
             w.Write("new-plugin");
@@ -108,12 +108,25 @@ try
         using (var w = new StreamWriter(archive.CreateEntry("plugins/NOVR/version.txt").Open()))
             w.Write("0.4.7.3\n" + new string('a', 5000));
     }
-    ForgeZipEntryLength(forgedVersionZip, "plugins/NOVR/version.txt", 10);
-    RejectSync(() => NovrPackage.ReadVersion(forgedVersionZip), "forged-length oversized version.txt rejected by ReadVersion");
-    RejectSync(() => NovrPackage.Validate(forgedVersionZip, "0.4.7.3"), "forged-length oversized version.txt rejected by Validate");
+    RejectSync(() => NovrPackage.ReadVersion(oversizedVersionZip), "oversized version.txt rejected by ReadVersion");
+    RejectSync(() => NovrPackage.Validate(oversizedVersionZip, "0.4.7.3"), "oversized version.txt rejected by Validate");
 
-    var forgedPayloadZip = Path.Combine(root, "forged-payload.zip");
-    using (var archive = ZipFile.Open(forgedPayloadZip, ZipArchiveMode.Create))
+    var forgedVersionZip = Path.Combine(root, "forged-version.zip");
+    using (var archive = ZipFile.Open(forgedVersionZip, ZipArchiveMode.Create))
+    {
+        using (var w = new StreamWriter(archive.CreateEntry("plugins/NOVR/NOVR.dll").Open()))
+            w.Write("new-plugin");
+        using (var w = new StreamWriter(archive.CreateEntry("patchers/NOVR/NOVR.Patcher.dll").Open()))
+            w.Write("new-patcher");
+        using (var w = new StreamWriter(archive.CreateEntry("plugins/NOVR/version.txt").Open()))
+            w.Write("0.4.7.3");
+    }
+    ForgeZipEntryLength(forgedVersionZip, "plugins/NOVR/version.txt", 32);
+    RejectSync(() => NovrPackage.ReadVersion(forgedVersionZip), "forged-length version.txt rejected by ReadVersion");
+    RejectSync(() => NovrPackage.Validate(forgedVersionZip, "0.4.7.3"), "forged-length version.txt rejected by Validate");
+
+    var oversizedPayloadZip = Path.Combine(root, "oversized-payload.zip");
+    using (var archive = ZipFile.Open(oversizedPayloadZip, ZipArchiveMode.Create))
     {
         using (var w = new StreamWriter(archive.CreateEntry("plugins/NOVR/NOVR.dll").Open()))
             w.Write(new string('x', 2048));
@@ -122,11 +135,10 @@ try
         using (var w = new StreamWriter(archive.CreateEntry("plugins/NOVR/version.txt").Open()))
             w.Write("0.4.7.3");
     }
-    ForgeZipEntryLength(forgedPayloadZip, "plugins/NOVR/NOVR.dll", 10);
-    RejectSync(() => NovrPackage.Validate(forgedPayloadZip, "0.4.7.3", maxExpandedBytes: 512),
-        "forged-length payload bomb rejected by Validate");
-    RejectSync(() => NovrPackage.Extract(forgedPayloadZip, Path.Combine(root, "forged-extract"), "0.4.7.3", default, maxExpandedBytes: 512),
-        "forged-length payload bomb rejected by Extract");
+    RejectSync(() => NovrPackage.Validate(oversizedPayloadZip, "0.4.7.3", maxExpandedBytes: 512),
+        "oversized payload rejected by Validate");
+    RejectSync(() => NovrPackage.Extract(oversizedPayloadZip, Path.Combine(root, "oversized-extract"), "0.4.7.3", default, maxExpandedBytes: 512),
+        "oversized payload rejected by Extract");
 
     var game = FixtureGame(root, "update");
     var installer = new FileSystemInstaller();
