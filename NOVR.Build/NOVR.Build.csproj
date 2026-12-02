@@ -8,7 +8,7 @@
     <EnableDefaultItems>false</EnableDefaultItems>
     <ReleasePackageDistDir>$(MSBuildThisFileDirectory)../dist</ReleasePackageDistDir>
     <!-- ReleasePackagePath is normally left unset: the package is then named after the
-         validated release, NOVR-steam-frame-<version>.zip, which is the name the
+         validated release, NOVR-Interactive-<version>.zip, which is the name the
          installer's online update looks for on a release. -->
     <ReleasePackageSourceDir>$(GameLayoutOutputDir)/BepInEx</ReleasePackageSourceDir>
     <ReleasePackageStagingDir>$(MSBuildThisFileDirectory)obj/release-package</ReleasePackageStagingDir>
@@ -54,7 +54,7 @@
     </ValidatePackageVersion>
     <PropertyGroup>
       <_ReleasePackagePath>$(ReleasePackagePath)</_ReleasePackagePath>
-      <_ReleasePackagePath Condition="'$(_ReleasePackagePath)' == ''">$(ReleasePackageDistDir)/NOVR-steam-frame-$(_ValidatedReleaseVersion).zip</_ReleasePackagePath>
+      <_ReleasePackagePath Condition="'$(_ReleasePackagePath)' == ''">$(ReleasePackageDistDir)/NOVR-Interactive-$(_ValidatedReleaseVersion).zip</_ReleasePackagePath>
     </PropertyGroup>
     <MakeDir Directories="$(ReleasePackageDistDir)" />
     <WriteLinesToFile File="$(ReleasePackageSourceDir)/plugins/NOVR/version.txt"
@@ -74,7 +74,7 @@
     <!-- Earlier builds wrote NOVR.zip here. A leftover one is from an older build and
          is easy to upload by mistake, so it goes when the versioned package is written. -->
     <Delete Condition="'$(ReleasePackagePath)' == ''"
-            Files="$(ReleasePackageDistDir)/NOVR.zip;$(ReleasePackageDistDir)/NOVR.zip.sha256" />
+            Files="$(ReleasePackageDistDir)/NOVR.zip;$(ReleasePackageDistDir)/NOVR.zip.sha256;$(ReleasePackageDistDir)/NOVR-steam-frame-$(_ValidatedReleaseVersion).zip;$(ReleasePackageDistDir)/NOVR-steam-frame-$(_ValidatedReleaseVersion).zip.sha256" />
     <ZipDirectory SourceDirectory="$(ReleasePackageStagingDir)" DestinationFile="$(_ReleasePackagePath)" Overwrite="true" />
     <GetFileHash Files="$(_ReleasePackagePath)" Algorithm="SHA256">
       <Output TaskParameter="Items" ItemName="ReleasePackageHash" />

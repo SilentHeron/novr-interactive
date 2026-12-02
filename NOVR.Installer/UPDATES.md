@@ -6,7 +6,7 @@ Close Nuclear Option before applying an update. The installer does not stop a ru
 
 ## Downloaded and local packages
 
-Opening the installer is offline; network access begins only when Install or Repair / Update is chosen. Online updates scan all release-list pages and choose the highest published numeric version on the fork, including prereleases. Drafts and nonnumeric tags are ignored. Supported assets are `NOVR-steam-frame-<version>.zip` (preferred) and `NOVR.zip`; unrelated ZIP files are never selected. Tags support three or four numeric components, with an optional `v` prefix. The installer will not downgrade a newer installed version.
+Opening the installer is offline; network access begins only when Install or Repair / Update is chosen. Online updates scan all release-list pages and choose the highest published numeric version on the fork, including prereleases. Drafts and nonnumeric tags are ignored. Supported assets are `NOVR-Interactive-<version>.zip` (preferred), `NOVR-<version>.zip`, and legacy `NOVR-steam-frame-<version>.zip` or `NOVR.zip`; unrelated ZIP files are never selected. Tags support three or four numeric components, with an optional `v` prefix. The installer will not downgrade a newer installed version.
 
 An online package must have a GitHub SHA-256 asset digest or a matching `<package>.zip.sha256` release asset. The entire download is checked before installation. A failed or canceled download never replaces an installed directory. Checksums establish correspondence to the selected release; they are not a separate publisher signature.
 
@@ -42,7 +42,7 @@ The installer project targets .NET 10. To compile without also generating both d
 dotnet build NOVR.Installer/NOVR.Installer.csproj -c Release -p:IsPublishingInstaller=true
 ```
 
-The release build project emits `NOVR-steam-frame-<version>.zip` and `NOVR-steam-frame-<version>.zip.sha256` in `dist/`, named after the compiled plugin's release version; this is the name the online update prefers, so upload the files without renaming them and tag the release with the same version. It reads the compiled plugin's release version, checks it against `NOVR/NOVRPlugin.cs`, and writes fresh metadata for local installation. An optional `-p:NovrReleaseVersion=<release version>` must match; stale binaries, missing payloads and conflicting versions are rejected before packaging. Upload the ZIP and its checksum together to this fork's release. Runtime compilation still requires the game's private reference assemblies.
+The release build project emits `NOVR-Interactive-<version>.zip` and `NOVR-Interactive-<version>.zip.sha256` in `dist/`, named after the compiled plugin's release version; this is the name the online update prefers, so upload the files without renaming them and tag the release with the same version. It reads the compiled plugin's release version, checks it against `NOVR/NOVRPlugin.cs`, and writes fresh metadata for local installation. An optional `-p:NovrReleaseVersion=<release version>` must match; stale binaries, missing payloads and conflicting versions are rejected before packaging. Upload the ZIP and its checksum together to this fork's release. Runtime compilation still requires the game's private reference assemblies.
 
 The installer pins `Tmds.DBus.Protocol` to the compatible 0.21.3 backport for [the upstream D-Bus advisory](https://github.com/advisories/GHSA-xrw6-gwf8-vvr9); the runtime game plugin does not use this dependency.
 

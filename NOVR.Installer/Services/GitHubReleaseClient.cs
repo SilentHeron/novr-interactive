@@ -34,9 +34,13 @@ public sealed class GitHubReleaseClient
         }
         var tagName = release.TagName!;
         var version = new ReleaseVersion(tagName);
-        var preferredName = "NOVR-steam-frame-" + version + ".zip";
+        var preferredName = "NOVR-Interactive-" + version + ".zip";
+        var shortVersionedName = "NOVR-" + version + ".zip";
+        var legacyFrameName = "NOVR-steam-frame-" + version + ".zip";
         var assets = release.Assets ?? [];
         var asset = assets.SingleOrDefault(a => a is not null && string.Equals(a.Name, preferredName, StringComparison.OrdinalIgnoreCase))
+                    ?? assets.SingleOrDefault(a => a is not null && string.Equals(a.Name, shortVersionedName, StringComparison.OrdinalIgnoreCase))
+                    ?? assets.SingleOrDefault(a => a is not null && string.Equals(a.Name, legacyFrameName, StringComparison.OrdinalIgnoreCase))
                     ?? assets.SingleOrDefault(a => a is not null && string.Equals(a.Name, "NOVR.zip", StringComparison.OrdinalIgnoreCase));
         if (asset is null)
             throw new InvalidOperationException("The fork release has no supported NOVR package. Expected " + preferredName + " or NOVR.zip; no files have been changed.");

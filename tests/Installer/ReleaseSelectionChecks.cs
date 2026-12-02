@@ -42,11 +42,23 @@ internal static class ReleaseSelectionChecks
         check(laterPage.Contents.All(content => content.Stream.Disposed), "each release-list page releases its response stream");
 
         var preferred = Package("0.4.8.10", "preferred");
-        var preferredName = "NOVR-steam-frame-0.4.8.10.zip";
-        var named = new Fixture([[new Release("V0.4.8.10", [new Asset("NOVR.zip", latest), new Asset(preferredName, preferred)])]]);
+        var preferredName = "NOVR-Interactive-0.4.8.10.zip";
+        var legacyFrameName = "NOVR-steam-frame-0.4.8.10.zip";
+        var named = new Fixture([[new Release("V0.4.8.10", [new Asset("NOVR.zip", latest), new Asset(legacyFrameName, latest), new Asset(preferredName, preferred)])]]);
         result = await new GitHubReleaseClient(named.Client).DownloadLatestNovrReleaseAsync(Path.Combine(root, "preferred-package"), progress, default);
         check(Path.GetFileName(result) == preferredName && File.ReadAllBytes(result).SequenceEqual(preferred),
-            "versioned package remains preferred over NOVR.zip");
+            "versioned NOVR-Interactive package is preferred over legacy names and NOVR.zip");
+
+        var shortVersionedName = "NOVR-0.4.8.10.zip";
+        var shortNamed = new Fixture([[new Release("V0.4.8.10", [new Asset("NOVR.zip", latest), new Asset(shortVersionedName, preferred)])]]);
+        result = await new GitHubReleaseClient(shortNamed.Client).DownloadLatestNovrReleaseAsync(Path.Combine(root, "short-versioned-package"), progress, default);
+        check(Path.GetFileName(result) == shortVersionedName && File.ReadAllBytes(result).SequenceEqual(preferred),
+            "short versioned NOVR-<version>.zip fallback remains supported");
+
+        var legacyFrameNamed = new Fixture([[new Release("V0.4.8.10", [new Asset("NOVR.zip", latest), new Asset(legacyFrameName, preferred)])]]);
+        result = await new GitHubReleaseClient(legacyFrameNamed.Client).DownloadLatestNovrReleaseAsync(Path.Combine(root, "legacy-frame-package"), progress, default);
+        check(Path.GetFileName(result) == legacyFrameName && File.ReadAllBytes(result).SequenceEqual(preferred),
+            "legacy NOVR-steam-frame-<version>.zip fallback remains supported");
 
         var legacy = Package("0.4.7", includeMetadata: false);
         var legacyFixture = new Fixture([[new Release("v0.4.7", [new Asset("NOVR.zip", legacy)], Prerelease: false)]]);

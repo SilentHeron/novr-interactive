@@ -298,8 +298,8 @@ with tempfile.TemporaryDirectory(prefix="novr-build-check-") as directory:
     print("PASS early actionable game reference errors; installed BepInEx and source-only game references not required")
 
     # No ReleasePackagePath: the build names the package itself, with the name the
-    # installer's online update looks for (NOVR-steam-frame-<version>.zip).
-    package = root / f"dist/NOVR-steam-frame-{declared}.zip"
+    # installer's online update looks for (NOVR-Interactive-<version>.zip).
+    package = root / f"dist/NOVR-Interactive-{declared}.zip"
     args = [dotnet, "msbuild", str(repo / "NOVR.Build/NOVR.Build.csproj"), "-t:CreateReleaseZip",
             "-p:Configuration=Release", f"-p:ReleasePackageSourceDir={package_source}",
             f"-p:ReleasePackageDistDir={package.parent}",

@@ -296,7 +296,7 @@ try
 
     var bytes = File.ReadAllBytes(zip);
     var hash = Convert.ToHexString(SHA256.HashData(bytes));
-    var releaseName = "NOVR-steam-frame-0.4.7.3.zip";
+    var releaseName = "NOVR-Interactive-0.4.7.3.zip";
     var urls = new List<string>();
     var client = MockClient(hash, bytes, releaseName, urls: urls);
     var downloaded = await client.DownloadLatestNovrReleaseAsync(Path.Combine(root, "download"), messages, default);
