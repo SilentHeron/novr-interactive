@@ -43,6 +43,38 @@ int main()
     assert(lease.Acquire() && lease.ConsumeBegin() && !lease.ConsumeBegin());
     assert(!lease.Retire(true) && lease.state == ScopeLease::Begun); // Never cancel an executing packet.
     assert(lease.Retire(false) && lease.state == ScopeLease::Free);
+    // Teardown End before deferred Begin retires cleanly when the delayed Begin arrives.
+    assert(!lease.MarkEndedBeforeBegin() && lease.state == ScopeLease::Free);
+    assert(lease.Acquire() && lease.MarkEndedBeforeBegin() && lease.state == ScopeLease::EndedEarly);
+    assert(!lease.ConsumeBegin() && lease.state == ScopeLease::EndedEarly);
+    assert(lease.ConsumeAbandonedBegin() && lease.state == ScopeLease::Free);
+    assert(lease.Acquire() && lease.ConsumeBegin() && !lease.MarkEndedBeforeBegin());
+    lease.ResetForShutdown();
+    assert(lease.state == ScopeLease::Free);
+
+    // Session lifecycle: handle encoding, stale post-shutdown retirement, and
+    // InitializeFromTexture vs queued Shutdown device handoff arbitration.
+    SessionLifecycle life;
+    std::size_t idx = 99;
+    std::uint64_t tok = 99;
+    assert(!SessionLifecycle::DecodeHandle(0, 32, idx, tok));
+    assert(!SessionLifecycle::DecodeHandle(SessionLifecycle::EncodeHandle(32, 1), 32, idx, tok));
+    assert(!SessionLifecycle::DecodeHandle(1, 32, idx, tok)); // token == 0 is invalid.
+    assert(!life.OnShutdown()); // Unpaired shutdown does not underflow or keep pending.
+    life.OnInitialize();
+    const auto tok1 = life.NextToken();
+    const auto handle1 = SessionLifecycle::EncodeHandle(0, tok1);
+    assert(SessionLifecycle::DecodeHandle(handle1, 32, idx, tok) && idx == 0 && tok == tok1);
+    assert(!life.IsFromShutdownSession(tok1));
+    // Re-enable races InitializeFromTexture ahead of the previous session's queued Shutdown.
+    life.OnInitialize();
+    assert(life.OnShutdown()); // Keep pendingDevice for session 2's upcoming Probe.
+    assert(life.IsFromShutdownSession(tok1)); // Delayed Begin/End for handle1 is safely ignored.
+    const auto tok2 = life.NextToken();
+    const auto handle2 = SessionLifecycle::EncodeHandle(0, tok2);
+    assert(handle2 != handle1 && !life.IsFromShutdownSession(tok2)); // Reused slot 0 has a distinct token.
+    assert(!life.OnShutdown()); // Final shutdown has no newer init pending; release pendingDevice.
+    assert(life.IsFromShutdownSession(tok2));
     FrameSampler cadence;
     assert(cadence.CanSample(0, 0) && !cadence.CanSample(0, 1));
     cadence.Record(0, 0);

@@ -364,5 +364,6 @@ namespace NOVR
     internal static class APIBus
     {
         internal static UnityEngine.Camera? MainCamera;
+        internal static UnityEngine.Camera? CockpitHudCamera;
     }
 }

@@ -90,6 +90,7 @@ namespace UnityEngine.XR.Management
         {
             Debug.Log("XRGeneral Settings awakening...");
             s_RuntimeSettingsInstance = this;
+            Application.quitting -= Quit;
             Application.quitting += Quit;
             DontDestroyOnLoad(s_RuntimeSettingsInstance);
         }
@@ -136,6 +137,13 @@ namespace UnityEngine.XR.Management
         void OnDestroy()
         {
             DeInitXRSDK();
+#if !UNITY_EDITOR
+            if (s_RuntimeSettingsInstance == this)
+            {
+                Application.quitting -= Quit;
+                s_RuntimeSettingsInstance = null;
+            }
+#endif
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
@@ -196,12 +204,14 @@ namespace UnityEngine.XR.Management
 
         private void DeInitXRSDK()
         {
-            if (m_XRManager != null && m_XRManager.activeLoader != null)
+            var manager = m_XRManager != null ? m_XRManager : m_LoaderManagerInstance;
+            if (manager != null && manager.activeLoader != null)
             {
-                m_XRManager.DeinitializeLoader();
-                m_XRManager = null;
+                manager.DeinitializeLoader();
                 m_ProviderIntialized = false;
+                m_ProviderStarted = false;
             }
+            m_XRManager = null;
         }
 
     }

@@ -21,7 +21,17 @@ public sealed class MainWindow : Window
         _viewModel.SetFolderBrowser(BrowseForFolderAsync);
         _viewModel.SetPackageBrowser(BrowseForPackageAsync);
         Content = BuildContent();
-        Opened += async (_, _) => await _viewModel.InitializeAsync();
+        Opened += async (_, _) =>
+        {
+            try
+            {
+                await _viewModel.InitializeAsync();
+            }
+            catch (Exception ex)
+            {
+                _viewModel.ReportError(ex);
+            }
+        };
     }
 
     private async Task<string?> BrowseForFolderAsync()

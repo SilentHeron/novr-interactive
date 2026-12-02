@@ -24,6 +24,11 @@ internal static class GazeRuntimeChecks
                 "Fixed mode remains unchanged and never polls gaze.");
             check(fixedView.cameraData.xr.ViewReads == 0, "Fixed mode does not read the optional gaze view transform.");
             FixedFoveationRuntime.SetEyeTracking(true);
+            var savedFrame = Time.frameCount;
+            Time.frameCount = 0;
+            check(FixedFoveationRuntime.EyeTrackingStatus.Contains("waiting for a flight"),
+                "Frame 0 before any world pass reports waiting for a flight view rather than a fallback error.");
+            Time.frameCount = savedFrame;
             check(ModConfiguration.Instance.FixedFoveation.UseEyeTracking.Value && Native.Enabled,
                 "Enabling gaze changes the preference without restarting or disabling VRS.");
             check(FixedFoveationRuntime.EyeTrackingStatus.Contains("waiting for a flight"),
@@ -219,6 +224,53 @@ internal static class GazeRuntimeChecks
             f.Render(ref view);
             check(NovrEyeGaze.Calls == 0 && !Native.Enabled && ModConfiguration.Instance.FixedFoveation.UseEyeTracking.Value,
                 "Leaving VR stops gaze rendering but preserves the selected preference.");
+        }
+
+        // Issue #26: single-eye projection failure keeps per-eye stabilizer
+        // independent, prevents mismatched profiles, and reports fallback accurately.
+        using (var f = new Fixture())
+        {
+            f.Tick();
+            FixedFoveationRuntime.SetLevel((int)FixedFoveationLevel.Extreme);
+            FixedFoveationRuntime.SetEyeTracking(true);
+            f.Tick();
+            SetPose(.2f, -.1f);
+            f.Tick();
+            var eye0 = f.World(0);
+            var eye1 = f.World(1);
+            f.Render(ref eye0);
+            f.Render(ref eye1);
+            var heldEye0X = Native.AcquiredScopes[^2].X;
+            // Slightly jitter gaze within deadband on next frame while Eye 1 fails projection.
+            SetPose(.201f, -.1f);
+            f.Tick();
+            var badEye1 = f.World(1);
+            badEye1.cameraData.xr.View.m00 = float.NaN;
+            f.Render(ref eye0);
+            f.Render(ref badEye1);
+            Near(heldEye0X, Native.AcquiredScopes[^2].X, "Eye 0 keeps its stabilized gaze center.");
+            check(FixedFoveationRuntime.EyeTrackingStatus.Contains("pose is invalid"),
+                "Single-eye projection failure is reported instead of masked by the succeeding eye.");
+            // On the next frame while Eye 1 still fails, both eyes match Strong fallback and Eye 0 deadband stays intact.
+            SetPose(.202f, -.1f);
+            f.Tick();
+            f.Render(ref eye0);
+            f.Render(ref badEye1);
+            Near(heldEye0X, Native.AcquiredScopes[^2].X, "Eye 1 projection failure does not wipe Eye 0's deadband stabilizer.");
+            check(Native.AcquiredScopes[^2].Level == FixedFoveationLevel.Strong &&
+                  Native.AcquiredScopes[^1].Level == FixedFoveationLevel.Strong,
+                "Sustained single-eye failure keeps both eyes on matching Strong fallback profiles.");
+            // When Eye 0 fails first in a frame and Eye 1 succeeds, Eye 1 also uses Strong in that same frame.
+            f.Tick();
+            var badEye0 = f.World(0);
+            badEye0.cameraData.xr.View.m00 = float.NaN;
+            f.Render(ref badEye0);
+            f.Render(ref eye1);
+            check(Native.AcquiredScopes[^2].Level == FixedFoveationLevel.Strong &&
+                  Native.AcquiredScopes[^1].Level == FixedFoveationLevel.Strong,
+                "Eye 0 failure clamps Eye 1 to Strong in the same frame so profiles stay matched.");
+            check(FixedFoveationRuntime.EyeTrackingStatus.Contains("pose is invalid"),
+                "Eye 1 succeeding does not overwrite Eye 0's failure status.");
         }
     }
 }

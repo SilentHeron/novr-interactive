@@ -14,18 +14,18 @@ internal static class ControllerMapPatch
         private static void Prefix(DynamicMap __instance, ref Vector2 ___positionOffset, System.Action? ___onMapChanged)
         {
             var cursor = VrUiCursor.I;
-            if (cursor?.ControllerOverMap != true || WristMenu.IsOpen || !TrackedControllers.Available)
+            if (cursor?.ControllerOverMap != true || WristMenu.IsOpen || NativeHandOptionWheel.IsOpen || !TrackedControllers.Available)
                 return;
             var left = ModConfiguration.Instance.MotionControls.LeftHanded.Value;
             var pointerHand = TrackedControllers.Read(left);
             var otherHand = TrackedControllers.Read(!left);
-            if (pointerHand.Valid)
+            if (pointerHand.Valid && !NativeHandOptionWheel.OwnsHand(left))
             {
                 var zoom = PointerGeometry.Zoom(__instance.GetZoomLevel(), pointerHand.Axis.y, Time.unscaledDeltaTime);
                 if (!Mathf.Approximately(zoom, __instance.GetZoomLevel()))
                     __instance.SetZoomLevel(zoom);
             }
-            if (otherHand.Valid)
+            if (otherHand.Valid && !NativeHandOptionWheel.OwnsHand(!left))
             {
                 var pan = new Vector2(FlightControlMath.Axis(otherHand.Axis.x, 0.2f, 1), FlightControlMath.Axis(otherHand.Axis.y, 0.2f, 1));
                 ___positionOffset += pan * (300f * Mathf.Min(Time.unscaledDeltaTime, 0.05f) / Mathf.Max(1, __instance.GetZoomLevel()));

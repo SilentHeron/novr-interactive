@@ -39,6 +39,12 @@ internal sealed class FoveationGazeStabilizer
 
     internal void Reset() => _held[0] = _held[1] = false;
 
+    internal void Reset(int eye)
+    {
+        if (eye >= 0 && eye <= 1)
+            _held[eye] = false;
+    }
+
     internal void Stabilize(int eye, int width, int height, ref float x, ref float y)
     {
         if (eye < 0 || eye > 1 || width <= 0 || height <= 0 || float.IsNaN(x) || float.IsNaN(y))

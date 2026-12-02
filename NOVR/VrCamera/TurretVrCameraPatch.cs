@@ -50,10 +50,12 @@ internal static class TurretVrCameraPatch
 
             var aircraft = TurretAircraft(__instance);
             var attachedUnit = AttachedUnit(__instance);
+            var cameraStateManager = global::SceneSingleton<global::CameraStateManager>.i;
             if (aircraft == null ||
                 attachedUnit == null ||
                 !aircraft.LocalSim ||
-                global::SceneSingleton<global::CameraStateManager>.i.currentState != global::SceneSingleton<global::CameraStateManager>.i.cockpitState)
+                cameraStateManager == null ||
+                cameraStateManager.currentState != cameraStateManager.cockpitState)
             {
                 return true;
             }
@@ -68,8 +70,12 @@ internal static class TurretVrCameraPatch
 
             if (Time.timeSinceLevelLoad - LastVectorSent(__instance) > 0.20000000298023224)
             {
-                aircraft.SetTurretVector(CurrentWeaponStation(__instance).Number, ManualVector(__instance));
-                LastVectorSent(__instance) = Time.timeSinceLevelLoad;
+                var station = CurrentWeaponStation(__instance);
+                if (station != null)
+                {
+                    aircraft.SetTurretVector(station.Number, ManualVector(__instance));
+                    LastVectorSent(__instance) = Time.timeSinceLevelLoad;
+                }
             }
 
             AimTurret(__instance, ManualVector(__instance));

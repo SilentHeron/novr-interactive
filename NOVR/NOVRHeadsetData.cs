@@ -54,37 +54,67 @@ public class NOVRHeadsetData : NOVRBehaviour
     // Hands back a rotation that was changed by TurnAbout.
     internal static void RestoreRotation(Quaternion rotation) => RotationCalibrationOffset = rotation;
 
+    // Note: despite the historical parameter name, overrideExistingInNonCalibratedAxes == true
+    // preserves existing offsets on non-calibrated axes while false clears them to 0.
+    // Keep this behavior for public API and existing caller/test compatibility.
     public static void CalibrateTranslation(CalibrationAxes calibrationAxes = CalibrationAxes.All, bool overrideExistingInNonCalibratedAxes = false)
     {
         if (_trackingPosition == null)
             return;
         Vector3 currentError = -_trackingPosition(XRNode.CenterEye);
-        bool ov = overrideExistingInNonCalibratedAxes;
+        bool preserveNonCalibrated = overrideExistingInNonCalibratedAxes;
         TranslationCalibrationOffset = new Vector3(
-            (calibrationAxes & CalibrationAxes.X) != 0 ? currentError.x : ov ? TranslationCalibrationOffset.x : 0,
-            (calibrationAxes & CalibrationAxes.Y) != 0 ? currentError.y : ov ? TranslationCalibrationOffset.y : 0,
-            (calibrationAxes & CalibrationAxes.Z) != 0 ? currentError.z : ov ? TranslationCalibrationOffset.z : 0
+            (calibrationAxes & CalibrationAxes.X) != 0 ? currentError.x : preserveNonCalibrated ? TranslationCalibrationOffset.x : 0,
+            (calibrationAxes & CalibrationAxes.Y) != 0 ? currentError.y : preserveNonCalibrated ? TranslationCalibrationOffset.y : 0,
+            (calibrationAxes & CalibrationAxes.Z) != 0 ? currentError.z : preserveNonCalibrated ? TranslationCalibrationOffset.z : 0
         );
     }
 
+    // Note: despite the historical parameter name, overrideExistingInNonCalibratedAxes == true
+    // preserves existing offsets on non-calibrated axes while false clears them to 0.
     public static void CalibrateRotation(CalibrationAxes calibrationAxes = CalibrationAxes.Yaw, bool overrideExistingInNonCalibratedAxes = false)
     {
         if (_trackingRotation == null)
             return;
+        if (calibrationAxes == CalibrationAxes.None)
+        {
+            if (!overrideExistingInNonCalibratedAxes)
+                RotationCalibrationOffset = Quaternion.identity;
+            return;
+        }
         var currentRotation = _trackingRotation(XRNode.CenterEye);
-        var currentEuler = currentRotation.eulerAngles;
-        Vector3 currentError = new(
-            -Mathf.DeltaAngle(0f, currentEuler.x),
-            -Mathf.DeltaAngle(0f, currentEuler.y),
-            -Mathf.DeltaAngle(0f, currentEuler.z)
-        );
+        if (calibrationAxes == CalibrationAxes.All)
+        {
+            RotationCalibrationOffset = Quaternion.Inverse(currentRotation);
+            return;
+        }
 
-        bool ov = overrideExistingInNonCalibratedAxes;
-        RotationCalibrationOffset = Quaternion.Euler(
-            (calibrationAxes & CalibrationAxes.X) != 0 ? currentError.x : ov ? RotationCalibrationOffset.eulerAngles.x : 0,
-            (calibrationAxes & CalibrationAxes.Y) != 0 ? currentError.y : ov ? RotationCalibrationOffset.eulerAngles.y : 0,
-            (calibrationAxes & CalibrationAxes.Z) != 0 ? currentError.z : ov ? RotationCalibrationOffset.eulerAngles.z : 0
+        var currentEuler = currentRotation.eulerAngles;
+        var hasX = (calibrationAxes & CalibrationAxes.X) != 0;
+        var hasY = (calibrationAxes & CalibrationAxes.Y) != 0;
+        var hasZ = (calibrationAxes & CalibrationAxes.Z) != 0;
+
+        // Invert the calibrated rotation as a quaternion rather than negating Euler
+        // angles, because Unity applies Z-X-Y Euler rotations non-commutatively.
+        var calibrated = Quaternion.Euler(
+            hasX ? Mathf.DeltaAngle(0f, currentEuler.x) : 0f,
+            hasY ? Mathf.DeltaAngle(0f, currentEuler.y) : 0f,
+            hasZ ? Mathf.DeltaAngle(0f, currentEuler.z) : 0f
         );
+        var inverseCalibrated = Quaternion.Inverse(calibrated);
+        if (!overrideExistingInNonCalibratedAxes)
+        {
+            RotationCalibrationOffset = inverseCalibrated;
+            return;
+        }
+
+        var existingEuler = RotationCalibrationOffset.eulerAngles;
+        var preserved = Quaternion.Euler(
+            hasX ? 0f : existingEuler.x,
+            hasY ? 0f : existingEuler.y,
+            hasZ ? 0f : existingEuler.z
+        );
+        RotationCalibrationOffset = preserved * inverseCalibrated;
     }
 
     protected override void Awake()

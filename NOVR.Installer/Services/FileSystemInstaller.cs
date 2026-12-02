@@ -18,6 +18,14 @@ public sealed class FileSystemInstaller
     }
 
     private const string TransactionFolder = ".novr-update";
+    private static readonly string[] DeployedXrPayloadFiles =
+    [
+        Path.Combine("Managed", "Unity.XR.Management.dll"),
+        Path.Combine("Managed", "Unity.XR.OpenXR.dll"),
+        Path.Combine("Plugins", "UnityOpenXR.dll"),
+        Path.Combine("Plugins", "openxr_loader.dll"),
+        Path.Combine("UnitySubsystems", "UnityOpenXR", "UnitySubsystemsManifest.json")
+    ];
     private sealed record InstallJournal(bool HadPlugin, bool HadPatcher);
 
     public async Task InstallOrUpdateNovrAsync(GameInstallInfo game, string novrZip, string releaseName, IProgress<string> progress, CancellationToken cancellationToken)
@@ -87,7 +95,8 @@ public sealed class FileSystemInstaller
         // Keep existing partial-install and missing-metadata repair behavior.
         if (current.ModState != InstallState.FullyInstalled)
             return;
-        var installedVersion = current.Version;
+        if (current.Version is not { } installedVersion)
+            return;
         var requestedVersion = new ReleaseVersion(release);
         if (installedVersion > requestedVersion)
             throw new InvalidOperationException($"Installed NOVR {installedVersion} is newer than {requestedVersion}. Choose a matching or newer NOVR package; the newer installation has been preserved.");
@@ -179,6 +188,8 @@ public sealed class FileSystemInstaller
             using var legacyLock = AcquireLegacyLock(game);
             TryDeleteDirectory(game.PluginDir);
             TryDeleteDirectory(game.PatcherDir);
+            TryDeleteDirectory(Path.Combine(game.BepInExDir, TransactionFolder));
+            RemoveDeployedXrPayload(game);
         }, cancellationToken);
     }
 
@@ -196,7 +207,34 @@ public sealed class FileSystemInstaller
             TryDeleteDirectory(game.BepInExDir);
             TryDeleteFile(Path.Combine(game.GameDir, "winhttp.dll"));
             TryDeleteFile(Path.Combine(game.GameDir, "doorstop_config.ini"));
+            RemoveDeployedXrPayload(game);
         }, cancellationToken);
+    }
+
+    private static void RemoveDeployedXrPayload(GameInstallInfo game)
+    {
+        var dataDir = Path.Combine(game.GameDir, "NuclearOption_Data");
+        if (!Directory.Exists(dataDir))
+        {
+            return;
+        }
+
+        foreach (var relativePath in DeployedXrPayloadFiles)
+        {
+            TryDeleteFile(Path.Combine(dataDir, relativePath));
+        }
+
+        var openXrSubsystemDir = Path.Combine(dataDir, "UnitySubsystems", "UnityOpenXR");
+        TryDeleteEmptyDirectory(openXrSubsystemDir);
+        TryDeleteEmptyDirectory(Path.Combine(dataDir, "UnitySubsystems"));
+    }
+
+    private static void TryDeleteEmptyDirectory(string path)
+    {
+        if (Directory.Exists(path) && !Directory.EnumerateFileSystemEntries(path).Any())
+        {
+            Directory.Delete(path);
+        }
     }
 
     private static void TryDeleteDirectory(string path)

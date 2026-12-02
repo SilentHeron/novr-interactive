@@ -56,11 +56,12 @@ internal static class HUDUnitMarkerViewPositionPatch
     private static void EnsureStyled(global::HUDUnitMarker marker)
     {
         var image = marker.image;
+        if (image == null)
+            return;
         if (Styled.TryGetValue(marker, out var styled) && ReferenceEquals(styled, image))
             return;
         HudElementStyle.Add(image, HudElementKind.Marker);
-        if (image is not null)
-            Styled[marker] = image;
+        Styled[marker] = image;
     }
 
     // Removed markers would otherwise keep their units alive through this map.
@@ -80,7 +81,7 @@ internal static class HUDUnitMarkerViewPositionPatch
 
     private static void RotateTargetInfo(global::CombatHUD? hud, Quaternion rotation)
     {
-        if (hud is null)
+        if (hud == null)
             return;
         var targetInfo = TargetInfo(hud);
         if (targetInfo != null)
@@ -150,24 +151,23 @@ internal static class HUDUnitMarkerViewPositionPatch
             var knownWorldPosition = knownPosition.ToLocalPosition();
             if (__instance.selected)
             {
-                if (view.PinToScreenEdge(knownWorldPosition, out var rayToScreen, out _))
+                if (view.PinToScreenEdge(knownWorldPosition, out var rayToScreen, out var arrowAngle))
                 {
                     __instance.image.enabled = false;
-                    if (view.TryProjectDirection(knownWorldPosition, out var targetHudPosition))
-                        SetTargetArrow(hud, true, rayToScreen, targetHudPosition, view);
+                    SetTargetArrow(hud, true, rayToScreen, arrowAngle, view);
                 }
                 else
                 {
                     __instance.image.enabled = true;
                     if (view.TryProject(knownWorldPosition, out var targetHudPosition))
                         markerTransform.position = targetHudPosition;
-                    SetTargetArrow(hud, false, Vector3.zero, Vector3.zero, view);
+                    SetTargetArrow(hud, false, Vector3.zero, 0.0f, view);
                 }
 
                 if (!__instance.unit.HasRadarEmission())
                     return false;
 
-                if (__instance.unit.radar is Radar radar && radar.IsJammed())
+                if (__instance.unit.radar is Radar radar && radar != null && radar.IsJammed())
                 {
                     if (__instance.image.sprite == GameAssets.i.targetUnitSpriteJammed)
                         return false;
@@ -220,11 +220,13 @@ internal static class HUDUnitMarkerViewPositionPatch
 
 
 
-        // Only the selected marker reaches this. "Up" for the arrow is the
-        // direction from its screen-edge position to the target's projection.
-        private static void SetTargetArrow(global::CombatHUD? instance, bool enabled, Vector3 position, Vector3 targetPosition, in HudView view)
+        // Only the selected marker reaches this. Orient the arrow strictly within
+        // the HUD tangent plane using PinToScreenEdge's arrowAngle so rear-hemisphere
+        // targets never tilt edge-on or flip inward, and update rotation before
+        // reading targetArrowTail.position so targetText stays synchronized.
+        private static void SetTargetArrow(global::CombatHUD? instance, bool enabled, Vector3 position, float arrowAngle, in HudView view)
         {
-            if (instance is null)
+            if (instance == null)
                 return;
             Behaviour targetArrow = TargetArrow(instance);
             var targetArrowTail = TargetArrowTail(instance);
@@ -239,20 +241,8 @@ internal static class HUDUnitMarkerViewPositionPatch
                 return;
 
             targetArrow.transform.position = position;
+            targetArrow.transform.rotation = view.HudRotation * Quaternion.Euler(0.0f, 0.0f, arrowAngle * Mathf.Rad2Deg - 90.0f);
             targetText.transform.position = targetArrowTail.position;
-            var desiredUp = targetPosition - position;
-            if (desiredUp.sqrMagnitude <= Mathf.Epsilon)
-                desiredUp = targetArrow.transform.up;
-            desiredUp.Normalize();
-
-            // The arrow faces the pilot: forward is the HUD camera's forward,
-            // made perpendicular to the chosen up direction.
-            var hudForward = view.HudRotation * Vector3.forward;
-            var desiredForward = Vector3.ProjectOnPlane(hudForward, desiredUp);
-            if (desiredForward.sqrMagnitude <= Mathf.Epsilon)
-                desiredForward = Vector3.Cross(desiredUp, view.HudRotation * Vector3.right);
-
-            targetArrow.transform.rotation = Quaternion.LookRotation(desiredForward.normalized, desiredUp);
         }
     }
 

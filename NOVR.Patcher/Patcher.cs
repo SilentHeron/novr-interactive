@@ -185,9 +185,19 @@ public class Patcher
         foreach (var file in dir.GetFiles())
         {
             var targetFilePath = Path.Combine(destinationDir, file.Name);
-            if (_managedPayloadDirectory != null && _managedInstallDirectory != null &&
-                ManagedPayloadUpgrade.DeferExisting(file.FullName, targetFilePath, _managedPayloadDirectory, _managedInstallDirectory))
-                continue;
+            if (_managedPayloadDirectory != null && _managedInstallDirectory != null)
+            {
+                try
+                {
+                    if (ManagedPayloadUpgrade.DeferExisting(file.FullName, targetFilePath, _managedPayloadDirectory, _managedInstallDirectory))
+                        continue;
+                }
+                catch (InvalidDataException exception)
+                {
+                    Console.WriteLine($"[NOVR.Patcher] Skipping managed XR payload `{targetFilePath}`: {exception.Message}");
+                    continue;
+                }
+            }
             PayloadFile.CopyIfChanged(file.FullName, targetFilePath);
         }
 

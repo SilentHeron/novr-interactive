@@ -20,6 +20,10 @@ internal static class GazeFilterChecks
         float rx = .9f, ry = .1f;
         stabilizer.Stabilize(1, 2000, 2000, ref rx, ref ry);
         Near(.9f, rx, "Each eye keeps its own held centre.");
+        stabilizer.Reset(0);
+        rx = .9f + 8f / 2000; ry = .1f - 8f / 2000;
+        stabilizer.Stabilize(1, 2000, 2000, ref rx, ref ry);
+        Near(.9f, rx, "Resetting one eye preserves the other eye's deadband.");
         stabilizer.Reset();
         x = .5f + 18f / 2000; y = .5f;
         stabilizer.Stabilize(0, 2000, 2000, ref x, ref y);

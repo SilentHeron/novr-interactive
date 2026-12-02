@@ -5,24 +5,32 @@ namespace NOVR.VrUi.SpecialBehavior;
 
 public class NOVRBlackoutCanvasBehavior : MonoBehaviour
 {
+    private Canvas? _canvas;
 
     protected virtual void Awake()
     {
-        var canvas = gameObject.GetComponent<Canvas>();
-        if (canvas == null)
+        _canvas = gameObject.GetComponent<Canvas>();
+        if (_canvas == null)
             throw new Exception($"{typeof(NOVRBlackoutCanvasBehavior)} attached to {typeof(GameObject)} without {typeof(Canvas)} component.");
 
-        ApplyVrUiLayerRecursive(canvas.transform);
-        canvas.renderMode = RenderMode.WorldSpace;
-        canvas.worldCamera = APIBus.CockpitHudCamera;
-        canvas.planeDistance = 1f;
+        ApplyVrUiLayerRecursive(_canvas.transform);
+        _canvas.renderMode = RenderMode.WorldSpace;
+        _canvas.worldCamera = APIBus.CockpitHudCamera;
+        _canvas.planeDistance = 1f;
     }
 
     private void Update()
     {
-        transform.rotation = APIBus.CockpitHudCamera.transform.rotation;
-        transform.position = APIBus.CockpitHudCamera.transform.position
-                             + APIBus.CockpitHudCamera.transform.forward;
+        var camera = APIBus.CockpitHudCamera;
+        if (camera == null)
+            return;
+
+        if (_canvas != null && _canvas.worldCamera != camera)
+            _canvas.worldCamera = camera;
+
+        transform.rotation = camera.transform.rotation;
+        transform.position = camera.transform.position
+                             + camera.transform.forward;
     }
 
     private static void ApplyVrUiLayerRecursive(Transform root)

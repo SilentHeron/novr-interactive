@@ -36,18 +36,17 @@ public abstract class XrPluginToggler: VrToggler
         // active loader, so every later enable must initialize it again.
         if (_managerSetings.activeLoader == null)
             _managerSetings.InitializeLoaderSync();
-        if (_managerSetings.activeLoader == null)
+        var loader = _managerSetings.activeLoader;
+        if (loader == null)
             throw new Exception("Cannot initialize OpenXR Loader. Maybe The VR headset wasn't ready?");
 
         _previousRunInBackground = Application.runInBackground;
         _ownsBackgroundSetting = true;
         Application.runInBackground = true;
+        var started = false;
         try
         {
-            _managerSetings.StartSubsystems();
-            if (_managerSetings.activeLoader != null) return true;
-            RestoreBackgroundSetting();
-            return false;
+            started = _managerSetings.isInitializationComplete && loader.Start();
         }
         catch
         {
@@ -55,6 +54,17 @@ public abstract class XrPluginToggler: VrToggler
             finally { RestoreBackgroundSetting(); }
             throw;
         }
+
+        if (started && _managerSetings.activeLoader != null)
+            return true;
+
+        try
+        {
+            if (_managerSetings.activeLoader != null)
+                _managerSetings.DeinitializeLoader();
+        }
+        finally { RestoreBackgroundSetting(); }
+        return false;
     }
 
     protected override bool DisableVr()
@@ -62,8 +72,9 @@ public abstract class XrPluginToggler: VrToggler
         try
         {
             // The manager stops subsystems as part of deinitialization.
-            if (_managerSetings.activeLoader != null) _managerSetings.DeinitializeLoader();
-            return _managerSetings.activeLoader == null;
+            if (_managerSetings != null && _managerSetings.activeLoader != null)
+                _managerSetings.DeinitializeLoader();
+            return _managerSetings == null || _managerSetings.activeLoader == null;
         }
         finally { RestoreBackgroundSetting(); }
     }

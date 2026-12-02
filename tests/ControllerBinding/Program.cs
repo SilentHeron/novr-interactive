@@ -101,8 +101,43 @@ try
     revision = restored.ChangeVersion;
     restored.Profile.Value = ControllerBindingProfile.Touch;
     True(restored.ChangeVersion > revision && restored.EffectiveProfile == ControllerBindingProfile.Touch, "Manual override changes revision");
-    Equal(restored.ButtonProfile(false), ControllerBindingProfile.Frame, "Availability uses physical hardware despite override");
+    Equal(restored.ButtonProfile(false), ControllerBindingProfile.Touch, "Availability validates against the target profile being edited");
+    True(!restored.TryApplyEdit(ControllerActionId.Gear, new(ControllerButton.Shoulder, ControllerHandRole.Right), true),
+        "Frame-only buttons are rejected when editing Touch even on Frame hardware");
+    Hardware(ControllerBindingProfile.Touch);
+    restored.Profile.Value = ControllerBindingProfile.Frame;
+    Equal(restored.ButtonProfile(false), ControllerBindingProfile.Frame, "Editing Frame on Touch hardware validates against Frame");
+    True(restored.TryApplyEdit(ControllerActionId.Gear, new(ControllerButton.Shoulder, ControllerHandRole.Right), true),
+        "Frame buttons are accepted when editing Frame even on Touch hardware");
+    True(restored.UndoEdit(), "Undo restores Frame edit");
     restored.Profile.Value = ControllerBindingProfile.Auto;
+
+    // Issue #23(b): Applying throttle presets on Touch must never create collisions
+    // with Touch's default NextWeapon = Secondary on Throttle.
+    foreach (var layout in new[] { ThrottleBindingLayout.VtolStyle, ThrottleBindingLayout.CountermeasureTrigger, ThrottleBindingLayout.BrakeTrigger })
+    {
+        Hardware(ControllerBindingProfile.Touch);
+        ModConfiguration.Instance.MotionControls.LeftHanded.Value = false;
+        var layoutBindings = new ControllerBindings(Config("throttle-layout-touch-" + layout));
+        layoutBindings.ApplyThrottleLayout(layout);
+        foreach (var action in ControllerBindingDefaults.Actions)
+            Equal(layoutBindings.GetConflicts(action, layoutBindings.Get(action), false).Length, 0,
+                "Touch " + layout + " conflict-free for " + action);
+        if (layout == ThrottleBindingLayout.VtolStyle)
+        {
+            Equal(ControllerButtonNames.Resolve(layoutBindings.Get(ControllerActionId.NextCountermeasure).Button, false),
+                ControllerButton.StickClick, "Touch VTOL NextCountermeasure resolves to StickClick without displacing NextWeapon");
+            Equal(layoutBindings.Get(ControllerActionId.NextWeapon).Button, ControllerButton.Secondary,
+                "Touch VTOL preserves default NextWeapon on Throttle Secondary");
+        }
+        else if (layout == ThrottleBindingLayout.CountermeasureTrigger)
+        {
+            Equal(layoutBindings.Get(ControllerActionId.NextCountermeasure).Button, ControllerButton.Secondary,
+                "Touch CountermeasureTrigger binds NextCountermeasure to Secondary");
+            Equal(layoutBindings.Get(ControllerActionId.NextWeapon).Button, ControllerButton.None,
+                "Touch CountermeasureTrigger clears colliding NextWeapon");
+        }
+    }
     Hardware(ControllerBindingProfile.Touch);
     _ = restored.EffectiveProfile;
     TrackedControllers.Left = TrackedControllers.Right = ControllerHardwareProfile.Unknown;

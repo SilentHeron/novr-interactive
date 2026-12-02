@@ -35,11 +35,18 @@ internal static class JammedMarkerRotationSafePatch
                 return true;
 
             var map = SceneSingleton<DynamicMap>.i;
+            if (map == null || map.iconLayer == null || map.mapImage == null)
+                return false;
+
+            var mapScaleX = map.mapImage.transform.localScale.x;
+            if (Mathf.Abs(mapScaleX) <= Mathf.Epsilon)
+                return false;
+
             var iconLayer = map.iconLayer.transform;
             var jammedLocalPosition = iconLayer.InverseTransformPoint(mapIcon.transform.position);
 
             __instance.transform.localPosition = jammedLocalPosition;
-            __instance.transform.localScale = Vector3.one / map.mapImage.transform.localScale.x;
+            __instance.transform.localScale = Vector3.one / mapScaleX;
 
             var vectorLineImage = VectorLineImage(__instance);
             var vectorLine = VectorLine(__instance);
@@ -53,13 +60,21 @@ internal static class JammedMarkerRotationSafePatch
 
             var jammerLocalPosition = iconLayer.InverseTransformPoint(jammedByIcon.transform.position);
             var localDelta = jammerLocalPosition - jammedLocalPosition;
+            localDelta.z = 0.0f;
+            var length = localDelta.magnitude;
+            if (length <= Mathf.Epsilon)
+            {
+                vectorLineImage.enabled = false;
+                return false;
+            }
+
             vectorLineImage.enabled = true;
             vectorLine.transform.localPosition = jammedLocalPosition;
             vectorLine.transform.localEulerAngles = new Vector3(
                 0.0f,
                 0.0f,
                 -Mathf.Atan2(localDelta.x, localDelta.y) * Mathf.Rad2Deg);
-            vectorLine.transform.localScale = new Vector3(1.0f, localDelta.magnitude, 1.0f);
+            vectorLine.transform.localScale = new Vector3(1.0f, length, 1.0f);
             return false;
         }
     }

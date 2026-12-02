@@ -277,7 +277,43 @@ Console.WriteLine("PASS collective defaults lower once, custom placement retaine
     Near(CockpitProfiles.SeatOffset, secondSeat);
     Near(CockpitProfiles.StickPosition, secondStick);
     Near(CockpitProfiles.ThrottlePosition, secondThrottle);
-    Console.WriteLine("PASS live configured slot changes discard old previews; active and cached slots reject invalid values");
+
+    // Issue #22: Switching to external camera while the aircraft is still alive
+    // must keep ActiveSlot stable (without applying cockpit SeatOffset externally)
+    // and restore Slot 2 on return to cockpit.
+    CameraStateManager.cameraMode = CameraMode.external;
+    profiles.Refresh();
+    Yes(CockpitProfiles.ActiveSlot == 2);
+    Near(CockpitProfiles.SeatOffset, Vector3.zero);
+    Yes(!profiles.SelectSlot(1) && !profiles.SaveSlot(1, seat, stick, throttle));
+    CameraStateManager.cameraMode = CameraMode.cockpit;
+    profiles.Refresh();
+    Yes(CockpitProfiles.ActiveSlot == 2);
+    Near(CockpitProfiles.SeatOffset, secondSeat);
+    Near(CockpitProfiles.StickPosition, secondStick);
+    Near(CockpitProfiles.ThrottlePosition, secondThrottle);
+    CameraStateManager.cameraMode = CameraMode.external;
+    GameManager.Current = null;
+    profiles.Refresh();
+    Yes(CockpitProfiles.ActiveSlot == 1);
+    CameraStateManager.cameraMode = CameraMode.cockpit;
+
+    // Issue #43: ResetProfile must clear an active seat preview directly.
+    GameManager.Current = new Aircraft();
+    profiles.Refresh();
+    Yes(profiles.SelectSlot(2));
+    profiles.BeginPreview();
+    profiles.MoveSeat(new Vector3(.15f, .10f, -.05f));
+    Yes(CockpitProfiles.SeatOffset != Vector3.zero);
+    profiles.ResetProfile();
+    Near(CockpitProfiles.SeatOffset, Vector3.zero);
+
+    // Issue #45: Fresh installs without legacy keys must not bind orphaned legacy sections.
+    var freshProfiles = Start(false);
+    freshProfiles.Refresh();
+    Yes(!ModConfiguration.Instance.Config.ContainsSection(Section("SmallFighter1:right")));
+    Yes(!ModConfiguration.Instance.Config.ContainsSection(Section("SmallFighter1:left")));
+    Console.WriteLine("PASS live configured slot changes discard old previews; external view keeps slot; reset clears preview; fresh installs omit legacy keys");
 }
 LayoutChecks.Run(Yes);
 Console.WriteLine(assertions + " profile migration, slot and layout assertions passed.");

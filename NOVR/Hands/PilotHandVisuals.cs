@@ -188,11 +188,11 @@ internal sealed class PilotHandVisuals : MonoBehaviour
         _root = new GameObject("NOVR Pilot Hands").transform;
         _root.SetParent(tracking, false);
         // Pick the pilot nearest this cockpit seat, including multi-seat mod aircraft.
-        var candidates = aircraft.pilots
+        var candidates = (aircraft.pilots ?? Array.Empty<Pilot>())
             .Where(p => p != null)
             .SelectMany(p => p.GetComponentsInChildren<SkinnedMeshRenderer>(true));
         var source = candidates
-            .Where(r => r.sharedMesh != null &&
+            .Where(r => r != null && r.sharedMesh != null && r.bones != null &&
                 r.bones.Any(b => b != null && b.name == "hand_L") &&
                 r.bones.Any(b => b != null && b.name == "head"))
             .OrderBy(r => Vector3.Distance(
@@ -210,24 +210,27 @@ internal sealed class PilotHandVisuals : MonoBehaviour
         };
         if (source != null)
         {
-            var sourceBones = source.bones;
+            var sourceBones = source.bones ?? Array.Empty<Transform>();
             var mesh = source.sharedMesh;
             var weights = mesh.boneWeights;
             var uv = PilotMeshData.ReadUv(mesh);
             for (var side = 0; side < 2; side++)
             {
                 var suffix = side == 0 ? "_L" : "_R";
-                var hand = Array.FindIndex(sourceBones, b => b.name == "hand" + suffix);
+                var hand = Array.FindIndex(sourceBones, b => b != null && b.name == "hand" + suffix);
                 var min = new Vector2(1, 1);
                 var max = Vector2.zero;
                 var found = false;
-                for (var i = 0; i < uv.Length; i++)
-                    if (Weight(weights[i], hand) > .8f)
-                    {
-                        min = Vector2.Min(min, uv[i]);
-                        max = Vector2.Max(max, uv[i]);
-                        found = true;
-                    }
+                if (hand >= 0 && weights != null && weights.Length == uv.Length)
+                {
+                    for (var i = 0; i < uv.Length; i++)
+                        if (Weight(weights[i], hand) > .8f)
+                        {
+                            min = Vector2.Min(min, uv[i]);
+                            max = Vector2.Max(max, uv[i]);
+                            found = true;
+                        }
+                }
 
                 if (found)
                 {
@@ -238,7 +241,11 @@ internal sealed class PilotHandVisuals : MonoBehaviour
 
             try
             {
-                _sleeves = new PilotSleeves(_root, source, _materials, weights, uv);
+                var sleeves = new PilotSleeves(_root, source, _materials, weights ?? Array.Empty<BoneWeight>(), uv);
+                if (sleeves.Count > 0)
+                    _sleeves = sleeves;
+                else
+                    sleeves.Dispose();
             }
             catch (Exception e)
             {

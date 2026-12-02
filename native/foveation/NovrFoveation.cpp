@@ -46,9 +46,11 @@ struct Scope : novr::foveation::ScopeLease
     ID3D11Texture2D* texture = nullptr;
     int measurement = -1;
     unsigned long long measurementSequence = 0;
+    std::uint64_t token = 0;
     std::uint32_t frameIndex = 0;
 };
 std::array<Scope, ScopeCount> scopes;
+novr::foveation::SessionLifecycle lifecycle;
 Scope* active = nullptr;
 ID3D11Device* pendingDevice = nullptr;
 ID3D11Device* device = nullptr;
@@ -372,15 +374,27 @@ bool EnsureDevice()
     report.lastHr = S_OK; report.lastNvStatus = 0;
     return true;
 }
-Scope* FindScope(void* pointer)
+enum class ScopeLookup { Valid, StaleFromShutdown, Invalid };
+ScopeLookup LookupScope(void* pointer, Scope*& out)
 {
-    for (auto& scope : scopes) if (pointer == &scope) return &scope;
-    return nullptr;
+    out = nullptr;
+    std::size_t index = 0;
+    std::uint64_t token = 0;
+    if (!novr::foveation::SessionLifecycle::DecodeHandle(
+            reinterpret_cast<std::uintptr_t>(pointer), scopes.size(), index, token))
+        return ScopeLookup::Invalid;
+    if (lifecycle.IsFromShutdownSession(token))
+        return ScopeLookup::StaleFromShutdown;
+    auto& candidate = scopes[index];
+    if (candidate.token != token || candidate.state == Scope::Free)
+        return ScopeLookup::Invalid;
+    out = &candidate;
+    return ScopeLookup::Valid;
 }
 void Retire(Scope& scope, bool neverSubmitted = false)
 {
     if (!scope.Retire(neverSubmitted)) return;
-    Release(scope.texture); scope.measurement = -1; scope.measurementSequence = 0;
+    Release(scope.texture); scope.token = 0; scope.measurement = -1; scope.measurementSequence = 0;
 }
 bool ValidateTarget(const Scope& scope)
 {
@@ -493,10 +507,27 @@ struct NvRateAdapter
     bool RestoreFullRate() { return Restore(); }
 };
 
-void Begin(Scope* scope)
+void Begin(void* data)
 {
     ++report.beginEvents;
-    if (!scope || !scope->ConsumeBegin())
+    Scope* scope = nullptr;
+    const auto lookup = LookupScope(data, scope);
+    if (lookup == ScopeLookup::StaleFromShutdown)
+    {
+        // Delayed Begin from a shut-down session; ignore cleanly without faulting.
+        ++report.skippedScopes;
+        return;
+    }
+    if (lookup != ScopeLookup::Valid)
+    { FinishMeasurement(openMeasurement, true); Restore(); ++report.skippedScopes; Failure("invalid-or-replayed-begin-packet"); return; }
+    if (scope->ConsumeAbandonedBegin())
+    {
+        // Teardown End arrived before this deferred Begin; retire slot cleanly.
+        Release(scope->texture); scope->token = 0; scope->measurement = -1; scope->measurementSequence = 0;
+        ++report.skippedScopes;
+        return;
+    }
+    if (!scope->ConsumeBegin())
     { FinishMeasurement(openMeasurement, true); Restore(); ++report.skippedScopes; Failure("invalid-or-replayed-begin-packet"); return; }
     if (active || dirty || openMeasurement >= 0)
     { FinishMeasurement(openMeasurement, true); Restore(); ++report.skippedScopes; Failure("overlapping-scope-rejected"); return; }
@@ -551,11 +582,19 @@ void UNITY_INTERFACE_API OnRenderEvent(int eventId, void* data)
         switch (eventId - EventBase)
         {
         case 0: ++report.probeEvents; EnsureDevice(); break;
-        case 1: Begin(FindScope(data)); break;
+        case 1: Begin(data); break;
         case 2:
         {
             ++report.endEvents;
-            Scope* scope = FindScope(data);
+            Scope* scope = nullptr;
+            const auto lookup = LookupScope(data, scope);
+            if (lookup == ScopeLookup::StaleFromShutdown)
+            {
+                // Delayed End from a shut-down session; Shutdown already
+                // restored full-rate state, so do not disturb a newer session.
+                ++report.skippedScopes;
+                break;
+            }
             // Always restore on End, including malformed events, stale Off flags,
             // and skipped Begin callbacks. A late disable never suppresses End.
             if (scope) FinishScopeMeasurement(*scope, false);
@@ -564,9 +603,21 @@ void UNITY_INTERFACE_API OnRenderEvent(int eventId, void* data)
             if (scope && scope->state == Scope::Begun) Retire(*scope);
             else if (scope && scope->state == Scope::Queued)
             {
-                // An End before its Begin is a protocol fault. Do not recycle
-                // the queued packet: a delayed Begin may still hold its address.
-                ++report.skippedScopes; Failure("end-without-begin");
+                if (!enabled && !diagnosticsEnabled && scope->MarkEndedBeforeBegin())
+                {
+                    // Teardown End arrived ahead of a deferred Begin: release
+                    // texture and wait for the delayed Begin or Shutdown to free
+                    // the slot rather than latching a permanent fatal error.
+                    Release(scope->texture);
+                    ++report.skippedScopes;
+                }
+                else
+                {
+                    // An End before its Begin while active is a protocol fault.
+                    // Do not recycle the queued packet: a delayed Begin may still
+                    // hold its handle.
+                    ++report.skippedScopes; Failure("end-without-begin");
+                }
             }
             else Failure("invalid-or-replayed-end-packet");
             break;
@@ -582,10 +633,31 @@ void UNITY_INTERFACE_API OnRenderEvent(int eventId, void* data)
             FinishMeasurement(openMeasurement, true);
             if (Restore())
             {
-                ReleaseMeasurements(); ReleaseRateResources(); Release(context); Release(device); Release(pendingDevice);
-                probed = capable = false;
+                const bool keepPending = lifecycle.OnShutdown();
+                for (auto& scope : scopes)
+                {
+                    Release(scope.texture);
+                    scope.ResetForShutdown();
+                    scope.token = 0;
+                    scope.measurement = -1;
+                    scope.measurementSequence = 0;
+                    scope.frameIndex = 0;
+                }
+                active = nullptr;
+                ReleaseMeasurements(); ReleaseRateResources(); Release(context); Release(device);
+                if (!keepPending) Release(pendingDevice);
+                probed = capable = dirty = fatal = false;
+                diagnosticsEnabled = diagnosticsFailed = false;
+                fourByFourRejected = false;
+                nextMeasurementSequence = 0;
+                frameSampler = {};
+                eyeMeasurements = {};
+                report = {};
                 if (nvInitialized && nvUnload && nvUnload() == NVAPI_OK) nvInitialized = false;
-                if (!fatal) { report.state = "idle"; report.reason = "shutdown"; }
+                if (keepPending && pendingDevice)
+                { report.state = "waiting-for-probe"; report.reason = "texture-device-received"; }
+                else
+                { report.state = "idle"; report.reason = "shutdown"; }
             }
             break;
         default: break;
@@ -606,13 +678,14 @@ int NOVR_FFR_CALL NovrFoveationInitializeFromTexture(void* nativeTexture)
 {
     Exclusive lock;
     if (IsWine()) { Unavailable("wine-proton-unsupported"); return 0; }
-    if (!nativeTexture || fatal) return 0;
+    if (!nativeTexture) return 0;
     ID3D11Resource* resource = nullptr;
     const auto hr = static_cast<IUnknown*>(nativeTexture)->QueryInterface(__uuidof(ID3D11Resource), reinterpret_cast<void**>(&resource));
     if (FAILED(hr)) { Unavailable("native-texture-is-not-d3d11", hr); return 0; }
     ID3D11Device* next = nullptr; resource->GetDevice(&next); Release(resource);
     Release(pendingDevice); pendingDevice = next;
     if (!next) { Unavailable("texture-device-unavailable"); return 0; }
+    lifecycle.OnInitialize();
     if (!probed) { report.state = "waiting-for-probe"; report.reason = "texture-device-received"; }
     return 1;
 }
@@ -644,22 +717,25 @@ void* NOVR_FFR_CALL NovrFoveationAcquireScope(void* nativeTexture,
     Exclusive lock;
     const Pattern p{width, height, samples, eye, centerX, centerY, innerRadius, outerRadius, profile};
     if ((!enabled && !diagnosticsEnabled) || fatal || !novr::foveation::IsValid(p)) return nullptr;
-    for (auto& scope : scopes)
+    for (std::size_t index = 0; index < scopes.size(); ++index)
     {
+        auto& scope = scopes[index];
         if (scope.state != Scope::Free) continue;
         ID3D11Texture2D* texture = nullptr;
         const auto hr = nativeTexture ? static_cast<IUnknown*>(nativeTexture)->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&texture)) : S_OK;
         if (FAILED(hr)) { report.reason = "scope-texture-is-not-d3d11-texture2d"; report.lastHr = hr; return nullptr; }
-        scope.texture = texture; scope.pattern = p; scope.frameIndex = frameIndex; scope.Acquire();
-        return &scope;
+        scope.texture = texture; scope.pattern = p; scope.frameIndex = frameIndex;
+        scope.token = lifecycle.NextToken();
+        scope.Acquire();
+        return reinterpret_cast<void*>(novr::foveation::SessionLifecycle::EncodeHandle(index, scope.token));
     }
     ++report.poolExhausted; report.reason = "scope-pool-exhausted"; return nullptr;
 }
 int NOVR_FFR_CALL NovrFoveationCancelScope(void* packet)
 {
     Exclusive lock;
-    Scope* scope = FindScope(packet);
-    if (!scope || scope->state != Scope::Queued) return 0;
+    Scope* scope = nullptr;
+    if (LookupScope(packet, scope) != ScopeLookup::Valid || scope->state != Scope::Queued) return 0;
     Retire(*scope, true); ++report.cancelledScopes; return 1;
 }
 int NOVR_FFR_CALL NovrFoveationCopyReport(char* buffer, int capacity)

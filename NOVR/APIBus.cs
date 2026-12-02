@@ -54,11 +54,25 @@ public class APIBus : MonoBehaviour
         // still need that loss notification and the stale reference cleared.
         if (ReferenceEquals(_previousMainCamera, camera))
             return;
-        var previous = _previousMainCamera;
+        var previous = _previousMainCamera != null ? _previousMainCamera : null;
         _previousMainCamera = camera;
         // Publish the cache first. A failing subscriber must not make the
-        // same camera transition replay on every subsequent frame.
-        OnMainCameraChanged?.Invoke(previous, camera);
+        // same camera transition replay on every subsequent frame or block
+        // downstream subscribers from observing the transition.
+        var handlers = OnMainCameraChanged;
+        if (handlers == null)
+            return;
+        foreach (var entry in handlers.GetInvocationList())
+        {
+            try
+            {
+                ((Action<Camera?, Camera?>)entry)(previous, camera);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[NOVR] Main camera subscriber failed: " + exception);
+            }
+        }
     }
 
     private void ReleaseOwnership()

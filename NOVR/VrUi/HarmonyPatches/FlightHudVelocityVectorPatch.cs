@@ -28,8 +28,10 @@ internal static class FlightHudVelocityVectorPatch
                 return;
 
             var velocity = cockpitRb.velocity;
-            velocityVector.gameObject.SetActive(velocity.magnitude > 10.0f);
-            if (!velocityVector.gameObject.activeSelf)
+            var active = velocity.sqrMagnitude > 100.0f;
+            if (velocityVector.gameObject.activeSelf != active)
+                velocityVector.gameObject.SetActive(active);
+            if (!active)
                 return;
 
             var mainCamera = APIBus.MainCamera;
@@ -46,7 +48,7 @@ internal static class FlightHudVelocityVectorPatch
 
             velocityVector.enabled = true;
             velocityVector.transform.position = hudPosition;
-            velocityVector.transform.forward = cockpitHudCamera.transform.forward;
+            velocityVector.transform.rotation = cockpitHudCamera.transform.rotation;
         }
     }
 }

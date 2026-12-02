@@ -14,7 +14,7 @@ internal static class FixedFoveationCameraPolicy
         if (!xr || singlePass || viewCount != 1 || eye < 0 || eye > 1) return "Unsupported stereo layout.";
         if (!forward) return "Unsupported rendering path.";
         if (providerFoveation) return "Runtime foveation already owns this view.";
-        if (!texture2D || depth != 1 || width < 32 || height < 32 || width > 16384 || height > 16384 ||
+        if (!texture2D || depth != 1 || width < 64 || height < 64 || width > 16384 || height > 16384 ||
             (samples != 1 && samples != 2 && samples != 4)) return "Unsupported eye texture.";
         if (!Finite(x) || !Finite(y) || !Finite(viewportWidth) || !Finite(viewportHeight) ||
             Math.Abs(x) > .01f || Math.Abs(y) > .01f ||

@@ -90,10 +90,18 @@ internal static class HUDBombingStateViewPositionPatch
         var ccipPipper = CcipPipper(state);
         var ccipLine = CcipLine(state);
         var ccipFallTime = CcipFallTime(state);
-        var velocityVector = SceneSingleton<FlightHud>.i.velocityVector;
+        var flightHud = SceneSingleton<FlightHud>.i;
+        var velocityVector = flightHud != null ? flightHud.velocityVector : null;
         var cockpitHudCamera = APIBus.CockpitHudCamera;
-        if (ccipPipper == null || ccipLine == null || cockpitHudCamera == null || velocityVector == null || !ccipPipper.enabled)
+        if (ccipPipper == null || ccipLine == null || cockpitHudCamera == null || !ccipPipper.enabled)
             return;
+
+        if (Datum.origin == null)
+        {
+            ccipPipper.enabled = false;
+            ccipLine.enabled = false;
+            return;
+        }
 
         var ccipImpactPointSmoothed = CcipImpactPointSmoothed(state);
         var impactWorldPosition = ccipImpactPointSmoothed + Datum.origin.position;
@@ -106,6 +114,15 @@ internal static class HUDBombingStateViewPositionPatch
 
         ccipPipper.transform.position = pipperHudPosition;
         ccipPipper.transform.rotation = cockpitHudCamera.transform.rotation;
+
+        if (ccipFallTime != null)
+            ccipFallTime.transform.rotation = cockpitHudCamera.transform.rotation;
+
+        if (velocityVector == null || !velocityVector.gameObject.activeInHierarchy || !velocityVector.enabled)
+        {
+            ccipLine.enabled = false;
+            return;
+        }
 
         var velocityHudPosition = velocityVector.transform.position;
         var lineDirection = velocityHudPosition - pipperHudPosition;
@@ -126,9 +143,6 @@ internal static class HUDBombingStateViewPositionPatch
         }
 
         VrHudProjection.SetVerticalLine(ccipLine.transform, lineStart, lineEnd, cockpitHudCamera);
-
-        if (ccipFallTime != null)
-            ccipFallTime.transform.rotation = cockpitHudCamera.transform.rotation;
     }
 
 }

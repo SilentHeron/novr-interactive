@@ -157,6 +157,77 @@ internal static class SleeveResourceChecks
         U.Destroy(baseline.Source);
         sleeves.UpdateBaseline(shift * 2);
         check(renderer.bones[0].position.Equals(copied), "Destroyed native renderer must not supply a new baseline");
+
+        // Issue #5: Early return in PilotSleeves.Create must leave no leaked objects
+        // and UpdateBaseline/Update must never throw IndexOutOfRangeException.
+        var mismatched = CreateSource();
+        var beforeMismatch = U.Created.Count;
+        using (var emptySleeves = new PilotSleeves(mismatched.Root, mismatched.Source, mismatched.Materials,
+            Array.Empty<BoneWeight>(), mismatched.Source.sharedMesh.uv))
+        {
+            check(emptySleeves.Count == 0, "Mismatched bone weights abort sleeve creation cleanly");
+            check(mismatched.Root.Children.Count == 0, "Aborted sleeve creation must not leak child bones under the borrowed root");
+            emptySleeves.UpdateBaseline(shift);
+            emptySleeves.Update(0, glove, tracked: true, enabled: true, collective: false, transitionProgress: 1);
+            check(U.Created.Skip(beforeMismatch).Where(o => o is Mesh or GameObject or SkinnedMeshRenderer).All(o => o.DestroyCount == 1),
+                "Aborted sleeve creation leaves no undisposed resources");
+        }
+
+        // Issue #21: Null entries in SkinnedMeshRenderer.bones must not crash sleeve
+        // creation or per-frame baseline updates.
+        var sparse = CreateSource();
+        var paddedBones = new Transform[sparse.Source.bones.Length + 1];
+        paddedBones[0] = null!;
+        Array.Copy(sparse.Source.bones, 0, paddedBones, 1, sparse.Source.bones.Length);
+        sparse.Source.bones = paddedBones;
+        var paddedBindposes = new Matrix4x4[sparse.Source.sharedMesh.bindposes.Length + 1];
+        paddedBindposes[0] = Matrix4x4.identity;
+        Array.Copy(sparse.Source.sharedMesh.bindposes, 0, paddedBindposes, 1, sparse.Source.sharedMesh.bindposes.Length);
+        sparse.Source.sharedMesh.bindposes = paddedBindposes;
+        sparse.Source.sharedMesh.boneWeights = sparse.Source.sharedMesh.boneWeights
+            .Select(w => new BoneWeight { boneIndex0 = w.boneIndex0 + 1, weight0 = w.weight0 })
+            .ToArray();
+        using (var sparseSleeves = sparse.Create())
+        {
+            check(sparseSleeves.Count == 2, "Null bone slots in SkinnedMeshRenderer.bones do not prevent sleeve creation");
+            sparseSleeves.UpdateBaseline(shift);
+            sparseSleeves.Update(0, glove, tracked: true, enabled: true, collective: false, transitionProgress: 1);
+        }
+
+        // Issue #46: Shoulder cap triangles must append to the submesh that owns
+        // the arm/shoulder vertices rather than hardcoding submesh 0.
+        var multiVerts = new List<SleeveVector3>();
+        var multiNormals = new List<SleeveVector3>();
+        var multiUv = new List<SleeveVector2>();
+        var multiSkin = new List<PilotSleeveGeometry.Skin>();
+        var submesh1Tris = new List<int>();
+        const int capSides = 12;
+        var capLevels = new[] { -.43f, -.3f, -.18f, -.10f, -.04f, 0f };
+        for (var ring = 0; ring < capLevels.Length; ring++)
+            for (var i = 0; i <= capSides; i++)
+            {
+                var angle = i * MathF.Tau / capSides;
+                var n = new SleeveVector3(MathF.Cos(angle), 0, MathF.Sin(angle));
+                multiVerts.Add(new SleeveVector3(n.X * .047f, capLevels[ring], n.Z * .036f));
+                multiNormals.Add(n);
+                multiUv.Add(new SleeveVector2(i / (float)capSides, ring / 5f));
+                multiSkin.Add(ring < 2
+                    ? new PilotSleeveGeometry.Skin(4, 1, 0, 0, .7f, .3f, 0, 0)
+                    : new PilotSleeveGeometry.Skin(5, 6, 1, 0, ring == 5 ? .5f : .7f, ring == 5 ? .3f : 0, ring == 5 ? .2f : .3f, 0));
+                if (ring > 0 && i < capSides)
+                {
+                    var a = (ring - 1) * (capSides + 1) + i;
+                    var b = ring * (capSides + 1) + i;
+                    submesh1Tris.AddRange(new[] { a, b, a + 1, a + 1, b, b + 1 });
+                }
+            }
+        var multiGeometry = new PilotSleeveGeometry(
+            multiVerts.ToArray(), multiNormals.ToArray(), multiUv.ToArray(), multiSkin.ToArray(),
+            new[] { Array.Empty<int>(), submesh1Tris.ToArray() },
+            4, 5, 6, new SleeveVector3(0, -.45f, 0), new SleeveVector3(0, -.22f, 0),
+            new PilotSleeveGeometry.Frame(SleeveVector3.Zero, SleeveVector3.UnitX, SleeveVector3.UnitY, SleeveVector3.UnitZ), 1);
+        check(multiGeometry.Triangles[0].Length == 0 && multiGeometry.Triangles[1].Length > submesh1Tris.Count,
+            "Shoulder cap triangles must be appended to the submesh owning the shoulder rim, not hardcoded to submesh 0");
     }
 
     private sealed record SleeveSource(Transform Root, SkinnedMeshRenderer SourceRenderer, PilotHandMaterials Materials,

@@ -30,8 +30,8 @@ internal static class CameraPolicyChecks
             (eye with { Texture2D = false }, "array, cubemap or other non-2D textures"),
             (eye with { Depth = 0 }, "missing texture depth"),
             (eye with { Depth = 2 }, "layered textures"),
-            (eye with { Width = 31 }, "undersized eye width"),
-            (eye with { Height = 31 }, "undersized eye height"),
+            (eye with { Width = 63 }, "undersized eye width"),
+            (eye with { Height = 63 }, "undersized eye height"),
             (eye with { Width = 16385 }, "oversized eye width"),
             (eye with { Height = 16385 }, "oversized eye height"),
             (eye with { Samples = 0 }, "unknown MSAA count"),
@@ -49,7 +49,7 @@ internal static class CameraPolicyChecks
             ProviderFoveation = true
         }).Reject()!.Contains("already owns"),
             "Provider-owned foveation is reported so a second backend does not take ownership.");
-        foreach (var size in new[] { 32, 16384 })
+        foreach (var size in new[] { 64, 16384 })
             check((eye with
             {
                 Width = size,

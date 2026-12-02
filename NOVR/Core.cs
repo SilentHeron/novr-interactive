@@ -18,6 +18,7 @@ public class Core : MonoBehaviour
     private NOVRHeadsetData? _headsetData;
     private NOUIManager? _vrUi;
     private VrTogglerManager? _vrTogglerManager;
+    private Action? _beforeQuit;
     private readonly VrStartRetry _vrRetry = new();
     private VrStartNotice? _vrNotice;
 
@@ -64,11 +65,13 @@ public class Core : MonoBehaviour
     private void OnApplicationQuit()
     {
         _quitting = true;
+        ShutdownVr();
         NOVRPlugin.ConfigSaves?.Flush(always: true);
     }
 
     private void OnDestroy()
     {
+        ShutdownVr();
         if (_quitting)
             return;
         NOVRPlugin.ConfigSaves?.Flush();
@@ -83,7 +86,19 @@ public class Core : MonoBehaviour
         _vrUi = NOVRBehaviour.Create<NOUIManager>(transform);
         _vrNotice = gameObject.AddComponent<VrStartNotice>();
         _vrTogglerManager = new VrTogglerManager();
+        _beforeQuit = ShutdownVr;
+        Compatibility.VrModeRestart.BeforeQuit = _beforeQuit;
         ReportVrStart();
+    }
+
+    private void ShutdownVr()
+    {
+        if (_beforeQuit != null && ReferenceEquals(Compatibility.VrModeRestart.BeforeQuit, _beforeQuit))
+            Compatibility.VrModeRestart.BeforeQuit = null;
+        var manager = _vrTogglerManager;
+        _vrTogglerManager = null;
+        if (manager != null && !manager.TryDisable())
+            Debug.LogWarning("[NOVR] Could not cleanly shut down VR: " + (manager.LastFailure ?? "unknown error."));
     }
 
     private void Update()

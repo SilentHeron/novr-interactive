@@ -484,7 +484,7 @@ namespace UnityEngine.XR.Management
 
         void OnDestroy()
         {
-            if (automaticLoading)
+            if (automaticLoading || activeLoader != null)
             {
                 DeinitializeLoader();
             }

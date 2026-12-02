@@ -13,15 +13,21 @@ internal static class MissionOrderFix
         [HarmonyPrefix]
         private static void Prefix(global::MissionSelectListItem __instance)
         {
+            if (__instance == null)
+                return;
+
             __instance.transform.localPosition = __instance.transform.localPosition with
             {
                 z = 0
             };
             var text = __instance.transform.Find("Text (TMP)");
-            text.localPosition = text.localPosition with
+            if (text != null)
             {
-                z = 0
-            };
+                text.localPosition = text.localPosition with
+                {
+                    z = 0
+                };
+            }
         }
     }
 }

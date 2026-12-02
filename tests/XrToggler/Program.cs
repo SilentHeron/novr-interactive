@@ -100,6 +100,21 @@ badStart.SetVrEnabled(true);
 badStart.SetVrEnabled(false);
 Check(badStart.Loader.Initializes == 2 && badStart.Creates == 1, "Start failure retry initializes again on the same configured loader");
 
+Application.runInBackground = false;
+var falseStart = new TestXrToggler();
+falseStart.Loader.CanStart = false;
+falseStart.SetVrEnabled(true);
+Check(!falseStart.IsVrEnabled && !Application.runInBackground && falseStart.Manager.activeLoader == null &&
+      !falseStart.Manager.isInitializationComplete && falseStart.Loader.Deinitializes == 1,
+    "Loader Start returning false deinitializes loader, restores background policy, and reports VR disabled");
+falseStart.Loader.CanStart = true;
+falseStart.SetVrEnabled(true);
+Check(falseStart.IsVrEnabled && Application.runInBackground && falseStart.Loader.Initializes == 2 && falseStart.Loader.Starts == 2,
+    "Retry after false Start initializes and starts cleanly on the same loader");
+falseStart.SetVrEnabled(false);
+Check(!falseStart.IsVrEnabled && !Application.runInBackground && falseStart.Manager.activeLoader == null,
+    "Clean disable after false-start recovery restores state");
+
 var badStop = new TestXrToggler();
 badStop.SetVrEnabled(true);
 badStop.Loader.ThrowDeinitialize = true;
@@ -136,7 +151,17 @@ Check(!Application.runInBackground && actual.activeLoader == null, "Public manag
     var refused = new ControlledToggler { EnableResult = false };
     var quiet = new VrTogglerManager(refused);
     Check(!quiet.IsVrEnabled && quiet.LastFailure == "The VR runtime did not start.", "A start that fails without an exception still has a reason");
-    late.ToggleVr();
+    Check(quiet.TryDisable() && !quiet.IsVrEnabled, "TryDisable is a clean no-op when VR is already disabled");
+    Check(late.TryDisable() && !late.IsVrEnabled && notReady.Manager.activeLoader == null && !Application.runInBackground,
+        "TryDisable cleanly deinitializes active VR and restores background policy");
+    Check(late.TryDisable() && notReady.Loader.Deinitializes == 1, "Repeated TryDisable does not double-deinitialize");
+    Check(late.TryEnable() && late.IsVrEnabled, "VR can be enabled again after TryDisable");
+    notReady.Loader.ThrowDeinitialize = true;
+    Check(!late.TryDisable() && late.IsVrEnabled && late.LastFailure == "deinitialize failed",
+        "TryDisable catches teardown exceptions and records failure");
+    notReady.Loader.ThrowDeinitialize = false;
+    Check(late.TryDisable() && !late.IsVrEnabled && notReady.Manager.activeLoader == null,
+        "TryDisable succeeds on retry after transient teardown failure");
     Application.runInBackground = false;
 }
 

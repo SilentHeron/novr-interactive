@@ -25,6 +25,7 @@ namespace BepInEx.Configuration
                 _entries[(section, key)] = entry = new ConfigEntry<T>(value);
             return (ConfigEntry<T>)entry;
         }
+        public bool ContainsSection(string section) => _entries.Keys.Any(k => k.Item1 == section);
         public void Save()
         {
         }

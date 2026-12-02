@@ -30,7 +30,7 @@ internal static class TargetCamStereoFix
         // outside world.
         Rendering.CockpitScreenFilter.Track(camera.targetTexture, interfaceOnly: false);
         camera.stereoTargetEye = StereoTargetEyeMask.None;
-        var data = camera.GetComponent<UniversalAdditionalCameraData>();
+        var data = camera.GetUniversalAdditionalCameraData();
         if (data != null)
             data.allowXRRendering = false;
     }

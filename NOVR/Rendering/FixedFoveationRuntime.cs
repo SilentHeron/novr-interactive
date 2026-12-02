@@ -36,7 +36,8 @@ internal sealed partial class FixedFoveationRuntime : MonoBehaviour
         _diagnosticsBlocked = false; _diagnosticsReason = "";
         _resetThroughFrame = -1; _nextStatus = 0;
         _previousLeft = _previousRight = _previousLeftSample = _previousRightSample = 0;
-        _gazeFrame = -1;
+        _forward.Clear();
+        ResetGazeTracking();
         _gazeReadWarning = false;
         _targetOrientation = -1;
         _alive = true;
@@ -116,8 +117,12 @@ internal sealed partial class FixedFoveationRuntime : MonoBehaviour
                 Status += FrameLine();
                 _previousLeftSample = report.leftSequence; _previousRightSample = report.rightSequence;
             }
-            else if (_diagnosticsBlocked && ModConfiguration.Instance.FixedFoveation.MeasureGpuCost.Value)
-                Status += "\nGPU measurement unavailable: " + _diagnosticsReason + "\nRestart the game to retry measurements.";
+            else
+            {
+                _previousLeftSample = report.leftSequence; _previousRightSample = report.rightSequence;
+                if (_diagnosticsBlocked && ModConfiguration.Instance.FixedFoveation.MeasureGpuCost.Value)
+                    Status += "\nGPU measurement unavailable: " + _diagnosticsReason + "\nRestart the game to retry measurements.";
+            }
             if (_lastLog != Status)
             {
                 _lastLog = Status;
@@ -181,9 +186,21 @@ internal sealed partial class FixedFoveationRuntime : MonoBehaviour
                 throw new MissingMethodException("Unsupported URP render-pass entry point.");
             _harmony.Patch(hook, postfix: new HarmonyMethod(typeof(FixedFoveationRuntime), nameof(AddPasses)));
             IssueImmediate(_native.ProbeEvent, IntPtr.Zero);
+            SyncBaselineCounters();
             Status = "Checking NVIDIA variable-rate shading support…";
         }
         catch (Exception error) { Fail(error); }
+    }
+
+    private void SyncBaselineCounters()
+    {
+        if (_native == null) return;
+        var baseline = JsonUtility.FromJson<NativeReport>(_native.ReadReport());
+        if (baseline == null) return;
+        _previousLeft = baseline.leftApplied;
+        _previousRight = baseline.rightApplied;
+        _previousLeftSample = baseline.leftSequence;
+        _previousRightSample = baseline.rightSequence;
     }
 
     internal static void SetLevel(int value)
@@ -239,16 +256,18 @@ internal sealed partial class FixedFoveationRuntime : MonoBehaviour
         _alive = false;
         RenderPipelineManager.endFrameRendering -= AfterFrame;
         _harmony?.UnpatchSelf(); _harmony = null;
+        _forward.Clear();
+        ResetGazeTracking();
         if (_native != null)
         {
             try
             {
                 _native.Enable(false);
                 _native.SetDiagnostics(false);
-                // Render events already queued still own their packets. End
-                // retires them before releasing driver resources at shutdown.
-                if (_pending != IntPtr.Zero)
-                    IssueImmediate(_native.EndEvent, _pending);
+                // Do not submit EndEvent via Graphics.ExecuteCommandBuffer ahead
+                // of an unsubmitted ScriptableRenderContext BeginEvent: native
+                // Shutdown retires queued/active scopes and ignores delayed
+                // events from the shut-down session without latching fatal.
                 _pending = IntPtr.Zero;
                 IssueImmediate(_native.ShutdownEvent, IntPtr.Zero);
             }

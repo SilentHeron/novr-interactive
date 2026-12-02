@@ -87,7 +87,8 @@ internal sealed partial class FixedFoveationRuntime
         if (_forward.TryGetValue(renderer, out var forward)) return forward;
         var mode = renderer is UniversalRenderer ? RendererMode?.GetValue(renderer)?.ToString() : null;
         forward = mode == "Forward" || mode == "ForwardPlus";
-        if (_forward.Count < 16) _forward.Add(renderer, forward);
+        if (_forward.Count >= 16) _forward.Clear();
+        _forward.Add(renderer, forward);
         return forward;
     }
 
@@ -120,7 +121,7 @@ internal sealed partial class FixedFoveationRuntime
             NoteTargetOrientation(flipped);
             if (!ResolveCenter(cameraData, projection, flipped, out var x, out var y))
             { _cameraReason = "Unsupported eye projection."; return; }
-            var level = _level == FixedFoveationLevel.Off ? FixedFoveationLevel.Mild : CurrentRenderLevel;
+            var level = _level == FixedFoveationLevel.Off ? FixedFoveationLevel.Mild : RenderLevelForEye(xr.multipassId);
             // Preset radii as authored: widening them for eye tracking or headset
             // field of view cost far more GPU time than it returned in clarity.
             FixedFoveationPolicy.Radii(level, out var inner, out var outer);

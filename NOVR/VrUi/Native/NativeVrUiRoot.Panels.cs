@@ -13,12 +13,17 @@ public partial class NativeVrUiRoot
         VrUiSettings
     }
 
+    private MenuPanel? _activePanel;
+
     // Requested-menu timing and native availability stay in Update. All actual
     // panel visibility changes go through this one place, including immediate
     // navigation and the startup splash. Stock dialogs suspend the root instead
     // so a temporary native handoff retains each panel's edited state.
     private void ShowPanel(MenuPanel panel)
     {
+        if (_activePanel == panel && (_root == null || _root.activeSelf || panel == MenuPanel.None))
+            return;
+        _activePanel = panel;
         _mainMenuShell?.SetVisible(panel == MenuPanel.Main);
         _multiplayerPanel?.SetVisible(panel == MenuPanel.Multiplayer);
         _singlePlayerMissionPanel?.SetVisible(panel == MenuPanel.SinglePlayer);

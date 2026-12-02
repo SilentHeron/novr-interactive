@@ -198,11 +198,13 @@ internal sealed class PilotSleeveGeometry
             var ordered = FitShoulder(shoulderRim, shoulder, axis, upper, metersPerUnit, weld);
             var center = shoulder + axis * (.012f / metersPerUnit);
             var first = Original.Length;
+            var capSubmesh = ShoulderCapSubmesh(Triangles, ordered, weld);
             // The tiny cap borrows a compact patch from an existing upper-arm
-            // triangle instead of stretching unrelated atlas islands across it.
+            // triangle in the cap's submesh instead of stretching unrelated atlas islands across it.
             var uvCenter = UV[ordered[0]];
             var largest = 0f;
-            foreach (var t in Triangles)
+            void SampleUpperArmUv(int[] t)
+            {
                 for (var i = 0; i < t.Length; i += 3)
                 {
                     var a = t[i];
@@ -217,6 +219,11 @@ internal sealed class PilotSleeveGeometry
                         uvCenter = new Uv((UV[a].X + UV[b].X + UV[c].X) / 3, (UV[a].Y + UV[b].Y + UV[c].Y) / 3);
                     }
                 }
+            }
+            SampleUpperArmUv(Triangles[capSubmesh]);
+            if (largest <= 0f)
+                foreach (var t in Triangles)
+                    SampleUpperArmUv(t);
             var capPositions = ordered.Select(i => _fitTargets[i]).Concat(new[] { center }).ToArray();
             var capUvs = ordered.Select((_, i) => new Uv(uvCenter.X + (float)Math.Cos(i * Math.PI * 2 / ordered.Length) * .002f,
                 uvCenter.Y + (float)Math.Sin(i * Math.PI * 2 / ordered.Length) * .002f)).Concat(new[] { uvCenter }).ToArray();
@@ -246,11 +253,36 @@ internal sealed class PilotSleeveGeometry
                 cap.Add(a);
                 cap.Add(b);
             }
-            Triangles[0] = Triangles[0].Concat(cap).ToArray();
+            Triangles[capSubmesh] = Triangles[capSubmesh].Concat(cap).ToArray();
             weld = weld.Concat(ordered.Select(i => weld[i])).Concat(new[] { weld.Max() + 1 }).ToArray();
         }
         _seams = Enumerable.Range(0, Original.Length).GroupBy(i => weld[i]).Select(g => g.ToArray()).Where(g => g.Length > 1).ToList();
         Resize(.82f);
+    }
+
+    private static int ShoulderCapSubmesh(int[][] triangles, int[] rim, int[] weld)
+    {
+        var rimWeld = new HashSet<int>(rim.Select(i => weld[i]));
+        var bestSubmesh = 0;
+        var bestRimHits = -1;
+        var bestTriCount = -1;
+        for (var sub = 0; sub < triangles.Length; sub++)
+        {
+            var t = triangles[sub];
+            var rimHits = 0;
+            for (var i = 0; i + 2 < t.Length; i += 3)
+            {
+                if (rimWeld.Contains(weld[t[i]]) || rimWeld.Contains(weld[t[i + 1]]) || rimWeld.Contains(weld[t[i + 2]]))
+                    rimHits++;
+            }
+            if (rimHits > bestRimHits || (rimHits == bestRimHits && t.Length > bestTriCount))
+            {
+                bestSubmesh = sub;
+                bestRimHits = rimHits;
+                bestTriCount = t.Length;
+            }
+        }
+        return bestSubmesh;
     }
 
     private void FitCuff(Frame wrist, int hand, float scale, int[] weld)

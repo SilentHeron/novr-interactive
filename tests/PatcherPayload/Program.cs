@@ -107,7 +107,7 @@ internal static class Program
             var xrTarget = Path.Combine(managed, "Unity.XR.OpenXR.dll");
             foreach (var invalid in new[] { "identity", "api", "image" })
             {
-                Write(xrSource, "Unity.XR.OpenXR", 2, validType: invalid != "api", version: invalid == "identity" ? 1 : 0);
+                Write(xrSource, invalid == "identity" ? "Not.Unity.XR.OpenXR" : "Unity.XR.OpenXR", 2, validType: invalid != "api");
                 if (invalid == "image")
                     File.WriteAllText(xrSource, "not an assembly");
                 var original = AssemblyDefinition.ReadAssembly(xrTarget);
@@ -117,6 +117,19 @@ internal static class Program
                 Writable(original);
                 original.Dispose();
             }
+            // Upgrading an owned XR assembly across assembly versions must defer and apply consistently without deadlock.
+            Write(xrSource, "Unity.XR.OpenXR", 3, version: 1);
+            Check(ManagedPayloadUpgrade.DeferExisting(xrSource, xrTarget, payload, managed), "Version-bumped owned DLL still defers.");
+            {
+                var versioned = AssemblyDefinition.ReadAssembly(xrTarget);
+                var previous = versioned;
+                Check(ManagedPayloadUpgrade.Apply(ref versioned, xrSource, xrTarget, _ => { }), "Version-bumped owned DLL upgrades cleanly without FullName deadlock.");
+                Check(!ReferenceEquals(previous, versioned) && Marker(versioned) == 3 && versioned.Name.Version.Major == 1, "Upgraded assembly carries the new version.");
+                Writable(versioned);
+                versioned.Dispose();
+                previous.Dispose();
+            }
+            Write(xrTarget, "Unity.XR.OpenXR", 1);
             Write(xrSource, "Unity.XR.OpenXR", 2);
             Check(!ManagedPayloadUpgrade.DeferExisting(xrSource, xrTarget, payload, Path.Combine(root, "Other")), "No deferral outside the game's exact Managed directory.");
             File.WriteAllText(xrTarget, "corrupt installed image");

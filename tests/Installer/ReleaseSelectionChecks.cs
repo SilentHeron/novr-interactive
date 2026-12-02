@@ -84,6 +84,94 @@ internal static class ReleaseSelectionChecks
             check(!Directory.EnumerateFiles(directory).Any(), "interrupted download removes its partial file");
             check(client.FoundNOVRRelease == new ReleaseVersion("0.0.0"), "interrupted download never publishes a verified version");
         }
+
+        // BepInEx 5 release selection: skip null/draft/prerelease/non-v5 entries, verify digest/sidecar when present, allow HTTPS fallback when absent.
+        var bepBytes = Package("0.4.8.10", "bepinex");
+        var bepHash = Convert.ToHexString(SHA256.HashData(bepBytes));
+        var bepAssetName = "BepInEx_win_x64_5.4.23.2.zip";
+        var bepUrl = "https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.2/" + bepAssetName;
+        var bepSidecarUrl = bepUrl + ".sha256";
+        var bepJsonWithDigest = JsonSerializer.Serialize(new object?[]
+        {
+            null,
+            new { tag_name = (string?)null, draft = false, prerelease = false, assets = Array.Empty<object>() },
+            new { tag_name = "v6.0.0-pre.2", draft = false, prerelease = true, assets = Array.Empty<object>() },
+            new { tag_name = "v5.4.99", draft = true, prerelease = false, assets = Array.Empty<object>() },
+            new { tag_name = "v5.4.98-rc.1", draft = false, prerelease = true, assets = Array.Empty<object>() },
+            new
+            {
+                tag_name = "v5.4.23.2",
+                draft = false,
+                prerelease = false,
+                assets = new object[]
+                {
+                    new { name = bepAssetName, browser_download_url = bepUrl, digest = "sha256:" + bepHash }
+                }
+            }
+        });
+        var bepClient = new GitHubReleaseClient(new HttpClient(new Handler(request =>
+        {
+            var url = request.RequestUri!.ToString();
+            if (url.StartsWith("https://api.github.com/repos/BepInEx/BepInEx/releases", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(bepJsonWithDigest) };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bepBytes) };
+        })));
+        var bepDownload = await bepClient.DownloadLatestBepInEx5Async(Path.Combine(root, "bepinex-digest"), progress, default);
+        check(Path.GetFileName(bepDownload) == bepAssetName && File.ReadAllBytes(bepDownload).SequenceEqual(bepBytes),
+            "BepInEx 5 skips null/draft/prerelease releases and verifies SHA-256 digest when present");
+
+        var bepJsonNoDigest = JsonSerializer.Serialize(new object[]
+        {
+            new
+            {
+                tag_name = "v5.4.23.2",
+                draft = false,
+                prerelease = false,
+                assets = new object[]
+                {
+                    new { name = bepAssetName, browser_download_url = bepUrl, digest = (string?)null }
+                }
+            }
+        });
+        var bepProgressMessages = new List<string>();
+        var bepNoDigestClient = new GitHubReleaseClient(new HttpClient(new Handler(request =>
+        {
+            var url = request.RequestUri!.ToString();
+            if (url.StartsWith("https://api.github.com/repos/BepInEx/BepInEx/releases", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(bepJsonNoDigest) };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bepBytes) };
+        })));
+        var bepNoDigestDownload = await bepNoDigestClient.DownloadLatestBepInEx5Async(
+            Path.Combine(root, "bepinex-no-digest"), new RecordingProgress(bepProgressMessages), default);
+        check(File.ReadAllBytes(bepNoDigestDownload).SequenceEqual(bepBytes) &&
+              bepProgressMessages.Any(m => m.Contains("No SHA-256 checksum", StringComparison.OrdinalIgnoreCase)),
+            "BepInEx 5 remains installable and reports progress cleanly when upstream digest is absent");
+
+        var bepJsonSidecar = JsonSerializer.Serialize(new object[]
+        {
+            new
+            {
+                tag_name = "v5.4.23.2",
+                draft = false,
+                prerelease = false,
+                assets = new object[]
+                {
+                    new { name = bepAssetName, browser_download_url = bepUrl, digest = (string?)null },
+                    new { name = bepAssetName + ".sha256", browser_download_url = bepSidecarUrl, digest = (string?)null }
+                }
+            }
+        });
+        var bepSidecarClient = new GitHubReleaseClient(new HttpClient(new Handler(request =>
+        {
+            var url = request.RequestUri!.ToString();
+            if (url.StartsWith("https://api.github.com/repos/BepInEx/BepInEx/releases", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(bepJsonSidecar) };
+            if (url == bepSidecarUrl)
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(new string('0', 64) + "  " + bepAssetName) };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bepBytes) };
+        })));
+        var badBepError = await Error(() => bepSidecarClient.DownloadLatestBepInEx5Async(Path.Combine(root, "bepinex-bad-sidecar"), progress, default));
+        check(badBepError is InvalidDataException, "BepInEx 5 verifies sidecar SHA-256 checksum when present and rejects mismatches");
     }
 
     private static async Task<Exception> Error(Func<Task> action)
@@ -122,6 +210,10 @@ internal static class ReleaseSelectionChecks
         public void Report(string value)
         {
         }
+    }
+    private sealed class RecordingProgress(List<string> messages) : IProgress<string>
+    {
+        public void Report(string value) => messages.Add(value);
     }
 
     private sealed class Fixture

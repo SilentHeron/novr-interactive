@@ -31,6 +31,8 @@ internal static class AirbaseOverlayViewPositionPatch
         GameField.Optional<global::AirbaseOverlay, Graphic>("glideslope");
     private static readonly AccessTools.FieldRef<global::AirbaseOverlay, Graphic>? GlideslopeAimPoint =
         GameField.Optional<global::AirbaseOverlay, Graphic>("glideslopeAimPoint");
+    private static readonly Vector3[] RunwayCorners = new Vector3[4];
+    private static readonly Vector3[] RunwayHudCorners = new Vector3[4];
 
     [HarmonyPatch(typeof(global::AirbaseOverlay), "LateUpdate")]
     private static class LateUpdatePatch
@@ -107,10 +109,14 @@ internal static class AirbaseOverlayViewPositionPatch
         else
         {
             airbaseMarker.transform.position = markerHudPosition;
-            airbaseLabel.transform.position = markerHudPosition - Vector3.up * 20.0f;
+            airbaseLabel.transform.position = markerHudPosition - cockpitHudCamera.transform.up * 20.0f;
         }
 
-        var rotation = Quaternion.LookRotation(airbaseMarker.transform.position - cockpitHudCamera.transform.position);
+        var lookDirection = airbaseMarker.transform.position - cockpitHudCamera.transform.position;
+        var hudUp = cockpitHudCamera.transform.up;
+        var rotation = lookDirection.sqrMagnitude > Mathf.Epsilon && Vector3.Cross(lookDirection, hudUp).sqrMagnitude > Mathf.Epsilon
+            ? Quaternion.LookRotation(lookDirection, hudUp)
+            : cockpitHudCamera.transform.rotation;
 
         airbaseMarker.transform.rotation = rotation;
         airbaseLabel.transform.rotation = offScreen ? cockpitHudCamera.transform.rotation : rotation;
@@ -135,18 +141,16 @@ internal static class AirbaseOverlayViewPositionPatch
         var end = runway.End;
         if (start == null || end == null)
             return;
-        var corners = new[]
-        {
-            start.position - 0.5f * width * start.right,
-            start.position + 0.5f * width * start.right,
-            end.position + 0.5f * width * end.right,
-            end.position - 0.5f * width * end.right
-        };
+        var halfWidthRightStart = 0.5f * width * start.right;
+        var halfWidthRightEnd = 0.5f * width * end.right;
+        RunwayCorners[0] = start.position - halfWidthRightStart;
+        RunwayCorners[1] = start.position + halfWidthRightStart;
+        RunwayCorners[2] = end.position + halfWidthRightEnd;
+        RunwayCorners[3] = end.position - halfWidthRightEnd;
 
-        var hudCorners = new Vector3[4];
-        for (var i = 0; i < corners.Length; i++)
+        for (var i = 0; i < RunwayCorners.Length; i++)
         {
-            if (!VrHudProjection.TryProjectToCockpitHud(corners[i], out hudCorners[i]))
+            if (!VrHudProjection.TryProjectToCockpitHud(RunwayCorners[i], out RunwayHudCorners[i]))
             {
                 SetRunwayBordersEnabled(runwayBorders, false);
                 return;
@@ -159,7 +163,7 @@ internal static class AirbaseOverlayViewPositionPatch
             var nextIndex = (i + 1) % 4;
             var border = runwayBorders[i];
             if (border != null)
-                VrHudProjection.SetVerticalLine(border.transform, hudCorners[i], hudCorners[nextIndex], cockpitHudCamera);
+                VrHudProjection.SetVerticalLine(border.transform, RunwayHudCorners[i], RunwayHudCorners[nextIndex], cockpitHudCamera);
         }
     }
 
@@ -181,14 +185,32 @@ internal static class AirbaseOverlayViewPositionPatch
         var touchdownPosition = runwayUsage.Value.GetTouchdownPoint().ToLocalPosition();
         var distanceToTouchdown = FastMath.Distance(aircraft.transform.position, touchdownPosition);
         var runwayVelocity = runwayUsage.Value.Runway.GetVelocity();
-        var closingSpeed = Vector3.Dot(aircraft.rb.velocity - runwayVelocity, (touchdownPosition - aircraft.transform.position).normalized);
+        var toTouchdown = touchdownPosition - aircraft.transform.position;
+        var closingSpeed = toTouchdown.sqrMagnitude > Mathf.Epsilon
+            ? Vector3.Dot(aircraft.rb.velocity - runwayVelocity, toTouchdown.normalized)
+            : 0.0f;
+        if (!IsFinite(distanceToTouchdown) || !IsFinite(closingSpeed) || closingSpeed <= 0.0f)
+        {
+            glideslope.enabled = false;
+            glideslopeAimPoint.enabled = false;
+            return;
+        }
+
         var timeToTouchdown = distanceToTouchdown / closingSpeed;
+        if (!IsFinite(timeToTouchdown))
+        {
+            glideslope.enabled = false;
+            glideslopeAimPoint.enabled = false;
+            return;
+        }
+
         var aimPointWorldPosition = runwayUsage.Value.GetGlideslopeAimpoint(
             aircraft,
             distanceToTouchdown * 0.9f,
             timeToTouchdown * 0.9f);
 
-        if (!VrHudProjection.TryProjectToCockpitHud(touchdownPosition, out var touchdownHudPosition) ||
+        if (!IsFinite(touchdownPosition) || !IsFinite(aimPointWorldPosition) ||
+            !VrHudProjection.TryProjectToCockpitHud(touchdownPosition, out var touchdownHudPosition) ||
             !VrHudProjection.TryProjectToCockpitHud(aimPointWorldPosition, out var aimPointHudPosition))
         {
             glideslope.enabled = false;
@@ -200,6 +222,11 @@ internal static class AirbaseOverlayViewPositionPatch
         glideslopeAimPoint.transform.position = aimPointHudPosition;
         glideslopeAimPoint.transform.rotation = cockpitHudCamera.transform.rotation;
     }
+
+    private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+
+    private static bool IsFinite(Vector3 value) =>
+        IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
 
     private static Airbase.Runway.RunwayUsage? GetRunwayUsage(global::AirbaseOverlay overlay) =>
         RunwayUsage != null ? RunwayUsage(overlay) : null;

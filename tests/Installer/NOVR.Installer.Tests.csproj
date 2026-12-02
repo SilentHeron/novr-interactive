@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../NOVR.Installer/InstallerConstants.cs" Link="InstallerConstants.cs" />
+    <Compile Include="../../NOVR.Installer/InstallType.cs" Link="InstallType.cs" />
     <Compile Include="../../NOVR.Installer/Models/*.cs" Link="Models/%(Filename).cs" />
     <Compile Include="../../NOVR.Installer/Services/ReleaseVersion.cs" Link="ReleaseVersion.cs" />
     <Compile Include="../../NOVR.Installer/Services/NovrPackage.cs" Link="NovrPackage.cs" />
@@ -13,5 +14,6 @@
     <Compile Include="../../NOVR.Installer/Services/GameLocator.cs" Link="GameLocator.cs" />
     <Compile Include="../../NOVR.Installer/Services/GitHubReleaseClient.cs" Link="GitHubReleaseClient.cs" />
     <Compile Include="../../NOVR.Installer/Services/ProtonPrefixService.cs" Link="ProtonPrefixService.cs" />
+    <Compile Include="../../NOVR.Installer/ViewModels/*.cs" Link="ViewModels/%(Filename).cs" />
   </ItemGroup>
 </Project>

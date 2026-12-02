@@ -19,11 +19,16 @@ internal sealed class VrStartNotice : MonoBehaviour
     internal void Show(string reason, float secondsUntilRetry)
     {
         _reason = reason;
+        _restartMessage = null;
         SecondsUntilRetry = secondsUntilRetry;
         enabled = true;
     }
 
-    internal void Hide() => enabled = false;
+    internal void Hide()
+    {
+        _restartMessage = null;
+        enabled = false;
+    }
 
     internal static string Text(string reason, float secondsUntilRetry) =>
         "NOVR: VR has not started.\n" + reason + "\n" +

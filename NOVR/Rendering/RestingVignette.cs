@@ -23,17 +23,40 @@ internal sealed class RestingVignette
 
     private VolumeProfile? _profile;
     private Vignette? _found, _vignette;
+    private bool _fromShared;
     private float _native = float.NaN, _written = float.NaN;
 
     internal void Tick(bool wanted)
     {
-        if (!wanted && _vignette is null)
+        if (!wanted)
+        {
+            if (_vignette is not null || _profile is not null || _found is not null)
+                Restore();
             return;
-        var vignette = wanted ? Find() : null;
+        }
+        var vignette = Find(out var isShared);
         if (!ReferenceEquals(vignette, _vignette))
         {
+            var previousShared = _fromShared;
+            var previousNative = _native;
+            var previousWritten = _written;
+            var nextProfile = _profile;
+            var nextFound = _found;
             Restore();
+            _profile = nextProfile;
+            _found = nextFound;
             _vignette = vignette;
+            _fromShared = vignette != null && isShared;
+            // When the game instantiates Volume.profile while we had zeroed
+            // sharedProfile, the clone inherits our written intensity until
+            // the game overwrites it. Preserve the original native value so
+            // an immediate Restore() puts back the shipped resting value.
+            if (vignette != null && previousShared && !isShared &&
+                !float.IsNaN(previousNative) && vignette.intensity.value == previousWritten)
+            {
+                _native = previousNative;
+                _written = previousWritten;
+            }
         }
         if (vignette == null)
             return;
@@ -51,15 +74,17 @@ internal sealed class RestingVignette
     // The profile the volume is using right now. Asking Volume.profile for an
     // instance the game has not made yet would detach the volume from its
     // shared profile early, so only follow what already exists.
-    private Vignette? Find()
+    private Vignette? Find(out bool isShared)
     {
         var manager = SceneSingleton<CameraStateManager>.i;
         var volume = manager != null ? manager.GetPostProcessVolume() : null;
-        var profile = volume == null ? null : volume.HasInstantiatedProfile() ? volume.profile : volume.sharedProfile;
+        isShared = volume != null && !volume.HasInstantiatedProfile();
+        var profile = volume == null ? null : isShared ? volume.sharedProfile : volume.profile;
         if (profile == null)
         {
             _profile = null;
             _found = null;
+            isShared = false;
             return null;
         }
         if (!ReferenceEquals(profile, _profile) || _found == null)
@@ -76,6 +101,9 @@ internal sealed class RestingVignette
         if (_vignette != null && !float.IsNaN(_native) && _vignette.intensity.value == _written)
             _vignette.intensity.value = _native;
         _vignette = null;
+        _profile = null;
+        _found = null;
+        _fromShared = false;
         _native = _written = float.NaN;
     }
 }

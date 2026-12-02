@@ -155,9 +155,14 @@ internal enum CameraMode
 {
     cockpit, external
 }
-internal static class CameraStateManager
+internal static class SceneSingleton<T>
+{
+    internal static T? i;
+}
+internal sealed class CameraStateManager : UnityEngine.MonoBehaviour
 {
     internal static CameraMode cameraMode;
+    public UnityEngine.Camera? mainCamera;
 }
 internal static class APIBus
 {

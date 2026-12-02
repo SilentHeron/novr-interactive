@@ -25,13 +25,22 @@ internal static class D3D11Startup
         if (_prepared)
             return _continueInitialization;
         _prepared = true;
-        _continueInitialization = true;
         var retried = Environment.GetEnvironmentVariable(GraphicsStartupProtocol.RetryVariable) == "1";
         Environment.SetEnvironmentVariable(GraphicsStartupProtocol.RetryVariable, null);
+        // Check explicit flat/headless flags before inspecting OS process state so an
+        // exception in MainModule/StartTime can never initialize VR during a flat launch.
+        var arguments = Environment.GetCommandLineArgs().Skip(1).ToArray();
+        var headless = SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null;
+        FlatSession = !headless && GraphicsStartupProtocol.IsFlatSession(arguments);
+        if (headless || GraphicsStartupProtocol.IsFlatLaunch(arguments))
+        {
+            _continueInitialization = false;
+            return false;
+        }
+        _continueInitialization = true;
         try
         {
-            var context = CurrentContext(retried);
-            FlatSession = !context.Headless && GraphicsStartupProtocol.IsFlatSession(context.Arguments);
+            var context = CurrentContext(retried, arguments);
             _continueInitialization = Prepare(context, StartReplacement, Application.Quit, Debug.LogWarning);
         }
         catch (Exception exception)
@@ -43,7 +52,10 @@ internal static class D3D11Startup
 
     // This process as the startup handoff sees it. Also used when the player
     // asks to restart with or without VR.
-    internal static GraphicsStartupContext CurrentContext(bool retried)
+    internal static GraphicsStartupContext CurrentContext(bool retried) =>
+        CurrentContext(retried, Environment.GetCommandLineArgs().Skip(1).ToArray());
+
+    private static GraphicsStartupContext CurrentContext(bool retried, string[] arguments)
     {
         using var process = Process.GetCurrentProcess();
         return new GraphicsStartupContext(
@@ -52,7 +64,7 @@ internal static class D3D11Startup
             SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null,
             retried, GraphicsStartupProtocol.IsNuclearOptionSteamContext(
                 Environment.GetEnvironmentVariable("SteamAppId"), Environment.GetEnvironmentVariable("SteamGameId")),
-            Environment.GetCommandLineArgs().Skip(1).ToArray(),
+            arguments,
             process.MainModule?.FileName ?? string.Empty, process.Id, process.StartTime.ToUniversalTime().Ticks);
     }
 

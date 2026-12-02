@@ -24,10 +24,11 @@ internal sealed class ControllerPressTimer
     private float Elapsed(float now) => Math.Max(0f, now - _pressedAt);
 
     // Released this frame after at least `minimum` seconds. A positive
-    // `expireIn` also requires the release by then; zero never expires, which
-    // is how the game's input library reads the same argument.
+    // `expireIn` expires that many seconds after `minimum` (`minimum + expireIn`);
+    // zero never expires, matching Rewired's GetButtonTimedPressUp semantics.
     internal bool Tapped(float minimum, float expireIn) =>
-        _releasedAfter >= 0f && _releasedAfter >= minimum && (!(expireIn > 0f) || _releasedAfter <= expireIn);
+        _releasedAfter >= 0f && !float.IsNaN(expireIn) && _releasedAfter >= minimum &&
+        (!(expireIn > 0f) || _releasedAfter <= minimum + expireIn);
 
     // True on the one frame a continuing press reaches `seconds`.
     internal bool HoldReached(float seconds) =>

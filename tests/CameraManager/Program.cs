@@ -49,6 +49,9 @@ Check(child.gameObject.Count<StereoCamera>() == 1, "Destroyed child wrapper can 
 var main = Make("Main Camera");
 main.tag = "MainCamera";
 main.fieldOfView = 75;
+var stateManager = main.gameObject.AddComponent<CameraStateManager>();
+stateManager.mainCamera = main;
+SceneSingleton<CameraStateManager>.i = stateManager;
 var originalData = main.gameObject.AddComponent<UniversalAdditionalCameraData>();
 originalData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
 originalData.antialiasingQuality = AntialiasingQuality.Medium;
@@ -60,6 +63,7 @@ cockpit.gameObject.AddComponent<StereoCamera>();
 update();
 var tracked = VrCameraManager.GetTrackedMainCamera(main.gameObject)!;
 Check(tracked != null && !main.enabled && tracked.enabled, "Main root transfers rendering to one tracked camera");
+Check(ReferenceEquals(stateManager.mainCamera, tracked), "CameraStateManager.mainCamera binds to the tracked view during rig setup");
 Check(tracked.fieldOfView == 75 && tracked.tag == "MainCamera" && main.tag == "Untagged", "Native camera settings and main ownership preserved");
 Check(tracked.GetComponent<UniversalAdditionalCameraData>()!.cameraStack.Single() == overlay, "Native overlay stack is copied intact");
 var trackedData = tracked.GetComponent<UniversalAdditionalCameraData>()!;
@@ -93,8 +97,9 @@ Check(!listener.enabled && tracked.GetComponent<AudioListener>()!.enabled, "Audi
 Check(ReferenceEquals(cockpit.transform.parent, tracked.transform), "Tracked cockpit subtree is reparented");
 Check(cockpit.gameObject.Count<StereoCamera>() == 1, "Existing cockpit stereo wrapper is not duplicated by setup");
 var creations = Camera.Creations;
-for (var i = 0; i < 20; i++) { main.enabled = true; update(); }
+for (var i = 0; i < 20; i++) { main.enabled = true; stateManager.mainCamera = main; update(); }
 Check(Camera.Creations == creations && ReferenceEquals(tracked, VrCameraManager.GetTrackedMainCamera(main.gameObject)), "Native root re-enables reuse the same tracked rig");
+Check(ReferenceEquals(stateManager.mainCamera, tracked), "EnsureTrackedMainCameraRig keeps CameraStateManager.mainCamera bound to the tracked view");
 Check(tracked.gameObject.Count<VrCamera>() == 1, "Rig maintenance does not duplicate tracking behaviour");
 Check(tracked.gameObject.Count<VrCockpitNearClip>() == 1, "Tracked main view owns exactly one cockpit near-plane lease");
 Check(tracked.gameObject.Count<VrFarClip>() == 1, "Tracked main view owns exactly one far-plane lease");

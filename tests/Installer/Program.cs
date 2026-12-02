@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
@@ -28,7 +29,13 @@ try
     Check(new ReleaseVersion("0.4.7").GetHashCode() == new ReleaseVersion("0.4.7.0").GetHashCode(), "version equality hash contract");
     Check(default(ReleaseVersion) < new ReleaseVersion("0.4.7.3"), "default version comparison is safe");
     foreach (var value in new[] { "", "0.4", "0.4.7.-1", "0.4.7.3-preview", "0.4.7.3.1" })
+    {
         RejectSync(() => _ = new ReleaseVersion(value), "reject invalid tag " + value);
+        Check(!ReleaseVersion.TryParse(value, out _), "TryParse rejects invalid tag " + value);
+    }
+    Check(!ReleaseVersion.TryParse(null, out _) && !ReleaseVersion.TryParse("   ", out _), "TryParse rejects null and whitespace");
+    Check(ReleaseVersion.TryParse("v0.4.8.35\nmetadata", out var parsedVersion) && parsedVersion == new ReleaseVersion("0.4.8.35"),
+        "TryParse parses valid release tag");
 
     var library = Path.Combine(root, "external Steam library", "steamapps");
     var protonGame = Path.Combine(library, "common", "Nuclear Option");
@@ -89,6 +96,37 @@ try
     using (var archive = ZipFile.Open(linkZip, ZipArchiveMode.Update))
         archive.GetEntry("plugins/NOVR/NOVR.dll")!.ExternalAttributes = unchecked((int)0xA1FF0000);
     RejectSync(() => NovrPackage.Validate(linkZip, "0.4.7.3"), "archive symbolic links rejected");
+
+    // #19: Defeat forged-entry.Length zip bombs on both version.txt (4096 B cap) and payload streams.
+    var forgedVersionZip = Path.Combine(root, "forged-version.zip");
+    using (var archive = ZipFile.Open(forgedVersionZip, ZipArchiveMode.Create))
+    {
+        using (var w = new StreamWriter(archive.CreateEntry("plugins/NOVR/NOVR.dll").Open()))
+            w.Write("new-plugin");
+        using (var w = new StreamWriter(archive.CreateEntry("patchers/NOVR/NOVR.Patcher.dll").Open()))
+            w.Write("new-patcher");
+        using (var w = new StreamWriter(archive.CreateEntry("plugins/NOVR/version.txt").Open()))
+            w.Write("0.4.7.3\n" + new string('a', 5000));
+    }
+    ForgeZipEntryLength(forgedVersionZip, "plugins/NOVR/version.txt", 10);
+    RejectSync(() => NovrPackage.ReadVersion(forgedVersionZip), "forged-length oversized version.txt rejected by ReadVersion");
+    RejectSync(() => NovrPackage.Validate(forgedVersionZip, "0.4.7.3"), "forged-length oversized version.txt rejected by Validate");
+
+    var forgedPayloadZip = Path.Combine(root, "forged-payload.zip");
+    using (var archive = ZipFile.Open(forgedPayloadZip, ZipArchiveMode.Create))
+    {
+        using (var w = new StreamWriter(archive.CreateEntry("plugins/NOVR/NOVR.dll").Open()))
+            w.Write(new string('x', 2048));
+        using (var w = new StreamWriter(archive.CreateEntry("patchers/NOVR/NOVR.Patcher.dll").Open()))
+            w.Write("new-patcher");
+        using (var w = new StreamWriter(archive.CreateEntry("plugins/NOVR/version.txt").Open()))
+            w.Write("0.4.7.3");
+    }
+    ForgeZipEntryLength(forgedPayloadZip, "plugins/NOVR/NOVR.dll", 10);
+    RejectSync(() => NovrPackage.Validate(forgedPayloadZip, "0.4.7.3", maxExpandedBytes: 512),
+        "forged-length payload bomb rejected by Validate");
+    RejectSync(() => NovrPackage.Extract(forgedPayloadZip, Path.Combine(root, "forged-extract"), "0.4.7.3", default, maxExpandedBytes: 512),
+        "forged-length payload bomb rejected by Extract");
 
     var game = FixtureGame(root, "update");
     var installer = new FileSystemInstaller();
@@ -191,10 +229,40 @@ try
     }
 
     var removeMod = FixtureGame(root, "remove-novr");
+    // #12: Simulate a prior failed update journal (.novr-update) and deployed XR payload in NuclearOption_Data/.
+    var staleTransaction = Path.Combine(removeMod.BepInExDir, ".novr-update");
+    Directory.CreateDirectory(staleTransaction);
+    File.WriteAllText(Path.Combine(staleTransaction, "journal.json"), "{\"HadPlugin\":true,\"HadPatcher\":true}");
+    var dataDir = Path.Combine(removeMod.GameDir, "NuclearOption_Data");
+    Directory.CreateDirectory(Path.Combine(dataDir, "Managed"));
+    Directory.CreateDirectory(Path.Combine(dataDir, "Plugins"));
+    Directory.CreateDirectory(Path.Combine(dataDir, "UnitySubsystems", "UnityOpenXR"));
+    var xrPayloadPaths = new[]
+    {
+        Path.Combine(dataDir, "Managed", "Unity.XR.Management.dll"),
+        Path.Combine(dataDir, "Managed", "Unity.XR.OpenXR.dll"),
+        Path.Combine(dataDir, "Plugins", "UnityOpenXR.dll"),
+        Path.Combine(dataDir, "Plugins", "openxr_loader.dll"),
+        Path.Combine(dataDir, "UnitySubsystems", "UnityOpenXR", "UnitySubsystemsManifest.json")
+    };
+    foreach (var payloadPath in xrPayloadPaths)
+        File.WriteAllText(payloadPath, "xr-payload");
+    var gameAssembly = Path.Combine(dataDir, "Managed", "Assembly-CSharp.dll");
+    var otherNative = Path.Combine(dataDir, "Plugins", "OtherNative.dll");
+    File.WriteAllText(gameAssembly, "game-managed");
+    File.WriteAllText(otherNative, "game-native");
     await installer.UninstallNovrAsync(removeMod, messages, default);
-    Check(!Directory.Exists(removeMod.PluginDir) && !Directory.Exists(removeMod.PatcherDir), "NOVR removal succeeds with the operation lock held");
+    Check(!Directory.Exists(removeMod.PluginDir) && !Directory.Exists(removeMod.PatcherDir) && !Directory.Exists(staleTransaction),
+        "NOVR removal succeeds and removes .novr-update recovery folder");
+    Check(xrPayloadPaths.All(p => !File.Exists(p)) && !Directory.Exists(Path.Combine(dataDir, "UnitySubsystems")),
+        "NOVR removal cleans up deployed XR payload files and empty UnitySubsystems directory");
+    Check(File.ReadAllText(gameAssembly) == "game-managed" && File.ReadAllText(otherNative) == "game-native",
+        "NOVR removal preserves unrelated game assemblies and native plugins");
     Check(File.ReadAllText(Path.Combine(removeMod.BepInExDir, "config", "deltawing.novr.cfg")) == "user settings" &&
           File.Exists(Path.Combine(removeMod.BepInExDir, "plugins", "AnotherMod", "Other.dll")), "NOVR removal retains settings and other mods");
+    await installer.InstallOrUpdateNovrAsync(removeMod, zip, "0.4.7.3", messages, default);
+    Check(File.ReadAllText(Path.Combine(removeMod.PluginDir, "NOVR.dll")) == "new-plugin",
+        "reinstall succeeds cleanly after uninstalling over a stale .novr-update journal");
     var removeAll = FixtureGame(root, "remove-bepinex");
     File.WriteAllText(Path.Combine(removeAll.GameDir, "winhttp.dll"), "bootstrap");
     File.WriteAllText(Path.Combine(removeAll.GameDir, "doorstop_config.ini"), "bootstrap config");
@@ -212,6 +280,7 @@ try
 
     await InstallVersionChecks.Run(root, Check);
     await ReleaseSelectionChecks.Run(root, Check);
+    await ViewModelChecks.Run(root, Check);
 
     var bytes = File.ReadAllBytes(zip);
     var hash = Convert.ToHexString(SHA256.HashData(bytes));
@@ -251,6 +320,37 @@ try
 }
 finally { Directory.Delete(root, true); }
 
+static void ForgeZipEntryLength(string zipPath, string entryName, uint forgedLength)
+{
+    var data = File.ReadAllBytes(zipPath);
+    var nameBytes = Encoding.UTF8.GetBytes(entryName);
+    var patched = 0;
+    for (var i = 0; i <= data.Length - 30; i++)
+    {
+        var signature = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(i, 4));
+        if (signature == 0x04034B50 && i + 30 + nameBytes.Length <= data.Length)
+        {
+            var nameLen = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(i + 26, 2));
+            if (nameLen == nameBytes.Length && data.AsSpan(i + 30, nameLen).SequenceEqual(nameBytes))
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(i + 22, 4), forgedLength);
+                patched++;
+            }
+        }
+        else if (signature == 0x02014B50 && i + 46 + nameBytes.Length <= data.Length)
+        {
+            var nameLen = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(i + 28, 2));
+            if (nameLen == nameBytes.Length && data.AsSpan(i + 46, nameLen).SequenceEqual(nameBytes))
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(i + 24, 4), forgedLength);
+                patched++;
+            }
+        }
+    }
+    if (patched < 2)
+        throw new InvalidOperationException("Failed to locate ZIP headers for " + entryName);
+    File.WriteAllBytes(zipPath, data);
+}
 static bool IsOld(string directory, string name) => File.Exists(Path.Combine(directory, name)) && File.ReadAllText(Path.Combine(directory, name)) == "old";
 static GameInstallInfo FixtureGame(string root, string name)
 {

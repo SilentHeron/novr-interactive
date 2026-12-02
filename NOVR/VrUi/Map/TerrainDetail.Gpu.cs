@@ -92,10 +92,10 @@ internal sealed partial class TerrainDetail
         }
     }
 
-    // Projects a short run of texels at the widget through the headset camera.
+    // Projects a short run of texels at the widget through the cockpit HUD camera.
     private static partial float PixelsPerTexel(Image image, Transform widget)
     {
-        var camera = APIBus.MainCamera;
+        var camera = APIBus.CockpitHudCamera;
         var sprite = image.sprite;
         var rect = image.rectTransform;
         if (camera == null || sprite == null || widget == null || rect.rect.width <= 0)

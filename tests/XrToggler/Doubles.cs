@@ -22,7 +22,7 @@ namespace UnityEngine.XR.Management
     public class XRLoader : ScriptableObject
     {
         public int Initializes, Starts, Stops, Deinitializes;
-        public bool CanInitialize = true, ThrowInitialize, ThrowStart, ThrowDeinitialize;
+        public bool CanInitialize = true, CanStart = true, ThrowInitialize, ThrowStart, ThrowDeinitialize;
         public readonly List<string> Calls = new();
         public virtual bool Initialize()
         {
@@ -38,7 +38,7 @@ namespace UnityEngine.XR.Management
             Calls.Add("start");
             if (ThrowStart)
                 throw new InvalidOperationException("start failed");
-            return true;
+            return CanStart;
         }
         public virtual bool Stop()
         {

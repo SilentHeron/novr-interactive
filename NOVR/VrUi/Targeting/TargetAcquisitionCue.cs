@@ -12,6 +12,7 @@ internal sealed class TargetAcquisitionCue : MonoBehaviour
 {
     private Image? _native;
     private CanvasGroup? _nativeGroup;
+    private bool _ownsNativeGroup;
     private float _originalAlpha;
     private GameObject? _view;
     private Canvas? _canvas;
@@ -21,14 +22,18 @@ internal sealed class TargetAcquisitionCue : MonoBehaviour
     private void LateUpdate()
     {
         var hud = SceneSingleton<CombatHUD>.i;
-        var native = hud?.targetDesignator;
-        if (native != _native)
+        var native = hud != null ? hud.targetDesignator : null;
+        if (native == null)
+            native = null;
+        if (!ReferenceEquals(native, _native))
         {
-            Restore();
+            ReleaseNative();
             _native = native;
             if (native != null)
             {
-                _nativeGroup = native.GetComponent<CanvasGroup>() ?? native.gameObject.AddComponent<CanvasGroup>();
+                var existing = native.GetComponent<CanvasGroup>();
+                _ownsNativeGroup = existing == null;
+                _nativeGroup = existing != null ? existing : native.gameObject.AddComponent<CanvasGroup>();
                 _originalAlpha = _nativeGroup.alpha;
             }
         }
@@ -98,6 +103,15 @@ internal sealed class TargetAcquisitionCue : MonoBehaviour
         if (_nativeGroup != null)
             _nativeGroup.alpha = _originalAlpha;
     }
+    private void ReleaseNative()
+    {
+        Restore();
+        if (_ownsNativeGroup && _nativeGroup != null)
+            Destroy(_nativeGroup);
+        _ownsNativeGroup = false;
+        _nativeGroup = null;
+        _native = null;
+    }
     private void Hide()
     {
         if (_view != null)
@@ -105,7 +119,7 @@ internal sealed class TargetAcquisitionCue : MonoBehaviour
     }
     private void OnDisable()
     {
-        Restore();
+        ReleaseNative();
         Hide();
     }
     private void OnDestroy()

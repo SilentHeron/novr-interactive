@@ -23,6 +23,10 @@ internal static class HUDBoresightStateViewPositionPatch
     private static readonly AccessTools.FieldRef<global::HUDBoresightState, ControlsFilter> Controls =
         AccessTools.FieldRefAccess<global::HUDBoresightState, ControlsFilter>("controlsFilter");
 
+    private static Image? _hiddenBoresight;
+    private static Image? _hiddenTargetPosition;
+    private static Image? _hiddenProjectedPosition;
+
     [HarmonyPatch(typeof(global::HUDBoresightState), nameof(global::HUDBoresightState.UpdateWeaponDisplay))]
     private static class UpdateWeaponDisplayPatch
     {
@@ -39,53 +43,82 @@ internal static class HUDBoresightStateViewPositionPatch
             if (boresight == null)
                 return;
 
-            //boresight.transform.forward = cockpitHudCamera.transform.forward;
+            var hudRotation = cockpitHudCamera.transform.rotation;
+            __instance.transform.rotation = hudRotation;
+            boresight.transform.rotation = hudRotation;
+
             var gunDirectionRelative = GunDirectionRelative(__instance);
             var gunDirection = aircraft.transform.TransformDirection(gunDirectionRelative);
             var boresightWorldPosition = aircraft.transform.position + gunDirection * HudDistance;
-            if (TryProjectToCockpitHud(boresightWorldPosition, out var boresightHudPosition))
+            var boresightProjected = TryProjectToCockpitHud(boresightWorldPosition, out var boresightHudPosition);
+            if (boresightProjected)
+            {
                 boresight.transform.position = boresightHudPosition;
+                RestoreIfHidden(boresight, ref _hiddenBoresight);
+            }
+            else
+            {
+                boresight.transform.position = cockpitHudCamera.transform.position + cockpitHudCamera.transform.forward * HudDistance;
+                HideGraphic(boresight, ref _hiddenBoresight);
+            }
 
             if (targetDesignator != null)
             {
-                targetDesignator.transform.rotation = cockpitHudCamera.transform.rotation;
-                targetDesignator.color = new Color(
-                    0.0f,
-                    1.0f,
-                    0.0f,
-                    Mathf.Clamp01(Vector3.Distance(targetDesignator.transform.position, boresight.transform.position) * 0.05f - 0.1f));
+                targetDesignator.transform.rotation = hudRotation;
+                var designatorAlpha = boresightProjected
+                    ? Mathf.Clamp01(Vector3.Distance(targetDesignator.transform.position, boresightHudPosition) * 0.05f - 0.1f)
+                    : 1.0f;
+                targetDesignator.color = new Color(0.0f, 1.0f, 0.0f, designatorAlpha);
             }
 
-            var velocityVector = SceneSingleton<FlightHud>.i.velocityVector;
+            var flightHud = SceneSingleton<FlightHud>.i;
+            var velocityVector = flightHud != null ? flightHud.velocityVector : null;
             if (velocityVector != null)
             {
-                velocityVector.color = new Color(
-                    0.0f,
-                    1.0f,
-                    0.0f,
-                    Mathf.Clamp01(FastMath.Distance(velocityVector.transform.position, boresight.transform.position) * 0.05f - 0.1f));
+                var velocityAlpha = boresightProjected
+                    ? Mathf.Clamp01(FastMath.Distance(velocityVector.transform.position, boresightHudPosition) * 0.05f - 0.1f)
+                    : 1.0f;
+                velocityVector.color = new Color(0.0f, 1.0f, 0.0f, velocityAlpha);
             }
 
-            if (targetList.Count <= 0)
+            if (targetList == null || targetList.Count <= 0)
+            {
+                ClearHiddenLeadState();
                 return;
+            }
 
             var target = targetList[0];
-            if (!aircraft.NetworkHQ.IsTargetPositionAccurate(target, 10.0f))
+            var networkHq = aircraft.NetworkHQ;
+            if (target == null || networkHq == null || !networkHq.IsTargetPositionAccurate(target, 10.0f))
+            {
+                ClearHiddenLeadState();
                 return;
+            }
 
             var controlsFilter = Controls(__instance);
             if (controlsFilter == null)
+            {
+                ClearHiddenLeadState();
                 return;
+            }
 
             controlsFilter.GetAim(target, out GlobalPosition? aimPoint, out GlobalPosition? _);
             if (!aimPoint.HasValue)
+            {
+                ClearHiddenLeadState();
                 return;
+            }
 
-            UpdateLeadDisplay(__instance, target, aimPoint.Value);
+            UpdateLeadDisplay(__instance, target, aimPoint.Value, boresightProjected, boresightHudPosition);
         }
     }
 
-    private static void UpdateLeadDisplay(global::HUDBoresightState state, Unit target, GlobalPosition aimPoint)
+    private static void UpdateLeadDisplay(
+        global::HUDBoresightState state,
+        Unit target,
+        GlobalPosition aimPoint,
+        bool boresightProjected,
+        Vector3 boresightHudPosition)
     {
         var boresight = Boresight(state);
         var targetPosition = TargetPosition(state);
@@ -95,28 +128,44 @@ internal static class HUDBoresightStateViewPositionPatch
         if (boresight == null || targetPosition == null || projectedPosition == null || line == null || cockpitHudCamera == null)
             return;
 
-        if (!TryProjectToCockpitHud(target.transform.position, out var targetHudPosition) ||
+        if ((PlayerSettings.lagPip && !boresightProjected) ||
+            !TryProjectToCockpitHud(target.transform.position, out var targetHudPosition) ||
             !TryProjectToCockpitHud(aimPoint.ToLocalPosition(), out var aimHudPosition))
+        {
+            HideGraphic(targetPosition, ref _hiddenTargetPosition);
+            HideGraphic(projectedPosition, ref _hiddenProjectedPosition);
+            line.enabled = false;
             return;
+        }
 
+        RestoreIfHidden(targetPosition, ref _hiddenTargetPosition);
+        RestoreIfHidden(projectedPosition, ref _hiddenProjectedPosition);
+
+        var hudRotation = cockpitHudCamera.transform.rotation;
         targetPosition.transform.position = targetHudPosition;
-        targetPosition.transform.rotation = cockpitHudCamera.transform.rotation;
+        targetPosition.transform.rotation = hudRotation;
 
         var projectedHudPosition = PlayerSettings.lagPip
-            ? boresight.transform.position - aimHudPosition + targetHudPosition
+            ? boresightHudPosition - aimHudPosition + targetHudPosition
             : aimHudPosition;
         projectedPosition.transform.position = projectedHudPosition;
-        projectedPosition.transform.rotation = cockpitHudCamera.transform.rotation;
+        projectedPosition.transform.rotation = hudRotation;
 
-        var targetLocalPosition = PlayerSettings.lagPip ? Vector3.zero : targetPosition.transform.localPosition;
-        var projectedLocalPosition = projectedPosition.transform.localPosition;
-        var delta = targetLocalPosition - projectedLocalPosition;
+        var lineParent = line.transform.parent;
+        var startWorld = PlayerSettings.lagPip ? boresightHudPosition : targetHudPosition;
+        var startLocal = lineParent != null ? lineParent.InverseTransformPoint(startWorld) : startWorld;
+        var endLocal = lineParent != null ? lineParent.InverseTransformPoint(projectedHudPosition) : projectedHudPosition;
+        var delta = startLocal - endLocal;
+        delta.z = 0.0f;
 
-        line.transform.localPosition = (targetLocalPosition + projectedLocalPosition) * 0.5f;
-        line.transform.localRotation = Quaternion.Euler(0.0f, 0.0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
+        line.transform.localPosition = (startLocal + endLocal) * 0.5f;
+        var angleDegrees = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
+        line.transform.localRotation = lineParent != null
+            ? Quaternion.Euler(0.0f, 0.0f, angleDegrees)
+            : hudRotation * Quaternion.Euler(0.0f, 0.0f, angleDegrees);
 
         var magnitude = delta.magnitude;
-        boresight.color = FastMath.InRange(projectedPosition.transform.position, boresight.transform.position, 15.0f)
+        boresight.color = boresightProjected && FastMath.InRange(projectedHudPosition, boresightHudPosition, 15.0f)
             ? Color.green
             : Color.yellow;
         if (magnitude > 14.0f)
@@ -130,6 +179,30 @@ internal static class HUDBoresightStateViewPositionPatch
         }
 
         line.transform.localScale = new Vector3(magnitude, 1.0f, 1.0f);
+    }
+
+    private static void HideGraphic(Image graphic, ref Image? hiddenSlot)
+    {
+        if (graphic.enabled)
+        {
+            graphic.enabled = false;
+            hiddenSlot = graphic;
+        }
+    }
+
+    private static void RestoreIfHidden(Image graphic, ref Image? hiddenSlot)
+    {
+        if (ReferenceEquals(hiddenSlot, graphic))
+        {
+            graphic.enabled = true;
+            hiddenSlot = null;
+        }
+    }
+
+    private static void ClearHiddenLeadState()
+    {
+        _hiddenTargetPosition = null;
+        _hiddenProjectedPosition = null;
     }
 
     private static bool TryProjectToCockpitHud(Vector3 worldPosition, out Vector3 hudPosition) =>

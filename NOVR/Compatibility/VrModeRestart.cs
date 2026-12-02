@@ -13,6 +13,7 @@ internal static class VrModeRestart
 {
     internal const string FlatFallback = "To play without VR, add -novr-flat to the game's launch options.";
     internal const string VrFallback = "To play in VR, remove -novr-flat from the game's launch options.";
+    internal static Action? BeforeQuit;
     private static bool _started;
 
     // Null once the replacement has started and this game is closing;
@@ -25,7 +26,7 @@ internal static class VrModeRestart
         string? failure;
         try
         {
-            failure = Restart(D3D11Startup.CurrentContext(false), flat, D3D11Startup.StartReplacement, Application.Quit, Debug.LogWarning);
+            failure = Restart(D3D11Startup.CurrentContext(false), flat, D3D11Startup.StartReplacement, QuitApplication, Debug.LogWarning);
         }
         catch (Exception exception)
         {
@@ -34,6 +35,19 @@ internal static class VrModeRestart
         }
         _started = failure == null;
         return failure;
+    }
+
+    private static void QuitApplication()
+    {
+        try
+        {
+            BeforeQuit?.Invoke();
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("[NOVR] Could not cleanly shut down VR before restart (" + exception.GetType().Name + ").");
+        }
+        Application.Quit();
     }
 
     internal static string? Restart(GraphicsStartupContext context, bool flat,

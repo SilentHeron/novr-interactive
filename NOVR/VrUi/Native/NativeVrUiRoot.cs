@@ -25,6 +25,7 @@ public partial class NativeVrUiRoot : NOVRBehaviour
     private const float RecenterWidgetCanvasScale = 0.0018f;
     private const float RecenterWidgetMenuScale = 2f;
     private const float RecenterWidgetMenuGap = 24f;
+    private const float MenuDiscoveryRefreshSeconds = 0.25f;
     private static readonly Vector2 RecenterWidgetCanvasSize = new(320f, 96f);
 
     private readonly NativeGameActionAdapter _actions = new();
@@ -32,6 +33,18 @@ public partial class NativeVrUiRoot : NOVRBehaviour
     private readonly NativeStockMenuHandoff _stockDialogs = new();
     private readonly NativeMainCanvasDiscovery _mainCanvasDiscovery = new();
     private readonly List<SuppressedCanvasState> _suppressedCanvasStates = new();
+    private readonly List<global::MissionPicker> _missionPickers = new();
+    private readonly List<LobbyList> _lobbyLists = new();
+    private readonly List<global::SettingsMenu> _settingsMenus = new();
+    private readonly List<WorkshopMenu> _workshopMenus = new();
+    private readonly List<Canvas> _canvasScanBuffer = new();
+    private float _nextMissionPickerRefreshTime;
+    private float _nextLobbyListRefreshTime;
+    private float _nextSettingsMenuRefreshTime;
+    private float _nextWorkshopMenuRefreshTime;
+    private float _nextCanvasSuppressRefreshTime;
+    private string? _lastRecenterButtonText;
+    private int _lastRecenterTenths = -1;
     private GameObject? _root;
     private Canvas? _canvas;
     private NativeMainMenuShell? _mainMenuShell;
@@ -432,20 +445,31 @@ public partial class NativeVrUiRoot : NOVRBehaviour
         if (_recenterButtonText == null)
             return;
 
+        string text;
         if (_utilityWidgetMode == UtilityWidgetMode.EnableNativeUi)
         {
-            _recenterButtonText.text = "VR UI ON";
-            return;
+            _lastRecenterTenths = -1;
+            text = "VR UI ON";
         }
-
-        if (!_recenterPending)
+        else if (!_recenterPending)
         {
-            _recenterButtonText.text = "VR CENTER";
-            return;
+            _lastRecenterTenths = -1;
+            text = "VR CENTER";
+        }
+        else
+        {
+            var tenths = Mathf.RoundToInt(Mathf.Max(0f, _pendingRecenterTime - Time.unscaledTime) * 10f);
+            if (_lastRecenterTenths == tenths && _lastRecenterButtonText != null)
+                return;
+            _lastRecenterTenths = tenths;
+            text = $"CENTER {tenths * 0.1f:0.0}";
         }
 
-        var remaining = Mathf.Max(0f, _pendingRecenterTime - Time.unscaledTime);
-        _recenterButtonText.text = $"CENTER {remaining:0.0}";
+        if (_lastRecenterButtonText != text)
+        {
+            _lastRecenterButtonText = text;
+            _recenterButtonText.text = text;
+        }
     }
 
     private void CreateRecenterWidget()
@@ -561,6 +585,7 @@ public partial class NativeVrUiRoot : NOVRBehaviour
         config.EnableNativeMenuUi.Value = true;
         config.Config.Save();
         _menuAnchorInitialized = false;
+        InvalidateMenuCaches();
         SetNativeMenuRequestFromCurrentStockMenu();
         SetUtilityWidgetMode(UtilityWidgetMode.Hidden);
         Debug.Log("[NOVR] Native VR UI enabled from stock menu fallback button.");
@@ -668,82 +693,83 @@ public partial class NativeVrUiRoot : NOVRBehaviour
     private void ScanForMainMenuCanvas()
     {
         var mainCanvas = _mainCanvasDiscovery.Find(Time.unscaledTime);
-        if (mainCanvas == _mainCanvas)
+        if (mainCanvas == null)
+            mainCanvas = null;
+        if (ReferenceEquals(mainCanvas, _mainCanvas))
             return;
 
         RestoreOriginalMainCanvas();
+        ClearMenuCaches();
         _mainCanvas = mainCanvas;
         _actions.SetOriginalMainCanvas(_mainCanvas);
         _mainMenuShell?.SetOriginalMainCanvas(_mainCanvas);
     }
 
-    private bool IsMissionPickerAvailable()
+    private void ClearMenuCaches()
+    {
+        _missionPickers.Clear();
+        _lobbyLists.Clear();
+        _settingsMenus.Clear();
+        _workshopMenus.Clear();
+        _canvasScanBuffer.Clear();
+        InvalidateMenuCaches();
+    }
+
+    private void InvalidateMenuCaches()
+    {
+        _nextMissionPickerRefreshTime = 0f;
+        _nextLobbyListRefreshTime = 0f;
+        _nextSettingsMenuRefreshTime = 0f;
+        _nextWorkshopMenuRefreshTime = 0f;
+        _nextCanvasSuppressRefreshTime = 0f;
+    }
+
+    private bool IsMenuComponentAvailable<T>(List<T> cache, ref float nextRefreshTime) where T : Component
     {
         if (_mainCanvas == null)
-            return false;
-
-        var pickers = _mainCanvas.GetComponentsInChildren<global::MissionPicker>(true);
-        for (var index = 0; index < pickers.Length; index++)
         {
-            if (pickers[index].gameObject.activeInHierarchy)
+            cache.Clear();
+            return false;
+        }
+
+        var hasDead = false;
+        for (var index = 0; index < cache.Count; index++)
+        {
+            var component = cache[index];
+            if (component == null)
+            {
+                hasDead = true;
+                continue;
+            }
+            if (component.gameObject.activeInHierarchy)
             {
                 return true;
+            }
+        }
+
+        if (hasDead || Time.unscaledTime >= nextRefreshTime)
+        {
+            nextRefreshTime = Time.unscaledTime + MenuDiscoveryRefreshSeconds;
+            _mainCanvas.GetComponentsInChildren(true, cache);
+            for (var index = 0; index < cache.Count; index++)
+            {
+                if (cache[index] != null && cache[index].gameObject.activeInHierarchy)
+                {
+                    return true;
+                }
             }
         }
 
         return false;
     }
 
-    private bool IsMultiplayerMenuAvailable()
-    {
-        if (_mainCanvas == null)
-            return false;
+    private bool IsMissionPickerAvailable() => IsMenuComponentAvailable(_missionPickers, ref _nextMissionPickerRefreshTime);
 
-        var lobbyLists = _mainCanvas.GetComponentsInChildren<LobbyList>(true);
-        for (var index = 0; index < lobbyLists.Length; index++)
-        {
-            if (lobbyLists[index].gameObject.activeInHierarchy)
-            {
-                return true;
-            }
-        }
+    private bool IsMultiplayerMenuAvailable() => IsMenuComponentAvailable(_lobbyLists, ref _nextLobbyListRefreshTime);
 
-        return false;
-    }
+    private bool IsSettingsMenuAvailable() => IsMenuComponentAvailable(_settingsMenus, ref _nextSettingsMenuRefreshTime);
 
-    private bool IsSettingsMenuAvailable()
-    {
-        if (_mainCanvas == null)
-            return false;
-
-        var settingsMenus = _mainCanvas.GetComponentsInChildren<global::SettingsMenu>(true);
-        for (var index = 0; index < settingsMenus.Length; index++)
-        {
-            if (settingsMenus[index].gameObject.activeInHierarchy)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private bool IsWorkshopMenuAvailable()
-    {
-        if (_mainCanvas == null)
-            return false;
-
-        var workshopMenus = _mainCanvas.GetComponentsInChildren<WorkshopMenu>(true);
-        for (var index = 0; index < workshopMenus.Length; index++)
-        {
-            if (workshopMenus[index].gameObject.activeInHierarchy)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    private bool IsWorkshopMenuAvailable() => IsMenuComponentAvailable(_workshopMenus, ref _nextWorkshopMenuRefreshTime);
 
     private static bool IsControlMapperOpen()
     {
@@ -752,6 +778,7 @@ public partial class NativeVrUiRoot : NOVRBehaviour
 
     private void OnNativeActionInvoked(NativeGameAction action)
     {
+        InvalidateMenuCaches();
         _vrUiSettingsOpen = false;
         _singlePlayerMissionPickerRequested = action == NativeGameAction.SinglePlayer;
         if (_singlePlayerMissionPickerRequested)
@@ -835,10 +862,42 @@ public partial class NativeVrUiRoot : NOVRBehaviour
         if (_mainCanvas == null)
             return;
 
-        var canvases = _mainCanvas.GetComponentsInChildren<Canvas>(true);
-        for (var index = 0; index < canvases.Length; index++)
+        var hasDead = false;
+        for (var index = 0; index < _suppressedCanvasStates.Count; index++)
         {
-            var canvas = canvases[index];
+            var canvas = _suppressedCanvasStates[index].Canvas;
+            if (canvas == null)
+            {
+                hasDead = true;
+                continue;
+            }
+
+            if (canvas.enabled)
+            {
+                canvas.enabled = false;
+            }
+        }
+
+        if (_suppressedCanvasStates.Count > 0 && !hasDead && Time.unscaledTime < _nextCanvasSuppressRefreshTime)
+            return;
+
+        _nextCanvasSuppressRefreshTime = Time.unscaledTime + MenuDiscoveryRefreshSeconds;
+        if (hasDead)
+        {
+            for (var index = _suppressedCanvasStates.Count - 1; index >= 0; index--)
+            {
+                if (_suppressedCanvasStates[index].Canvas == null)
+                {
+                    _suppressedCanvasStates.RemoveAt(index);
+                }
+            }
+        }
+
+        _canvasScanBuffer.Clear();
+        _mainCanvas.GetComponentsInChildren(true, _canvasScanBuffer);
+        for (var index = 0; index < _canvasScanBuffer.Count; index++)
+        {
+            var canvas = _canvasScanBuffer[index];
             if (canvas == null)
                 continue;
 
@@ -847,8 +906,12 @@ public partial class NativeVrUiRoot : NOVRBehaviour
                 _suppressedCanvasStates.Add(new SuppressedCanvasState(canvas, canvas.enabled));
             }
 
-            canvas.enabled = false;
+            if (canvas.enabled)
+            {
+                canvas.enabled = false;
+            }
         }
+        _canvasScanBuffer.Clear();
     }
 
     private bool HasSuppressedCanvasState(Canvas canvas)
@@ -869,7 +932,10 @@ public partial class NativeVrUiRoot : NOVRBehaviour
         RestoreOriginalCanvases();
 
         if (_suppressedMainCanvasGroup == null)
+        {
+            _suppressedMainCanvasGroup = null;
             return;
+        }
 
         _suppressedMainCanvasGroup.alpha = _mainCanvasOriginalAlpha;
         _suppressedMainCanvasGroup.interactable = _mainCanvasOriginalInteractable;
@@ -895,6 +961,7 @@ public partial class NativeVrUiRoot : NOVRBehaviour
         }
 
         _suppressedCanvasStates.Clear();
+        _nextCanvasSuppressRefreshTime = 0f;
     }
 
     private static float GetNativeMenuScale()

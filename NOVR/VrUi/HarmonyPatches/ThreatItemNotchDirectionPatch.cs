@@ -52,7 +52,9 @@ internal static class ThreatItemNotchDirectionPatch
         {
             var notchLine = NotchLine(__instance);
             var playerAircraftIconTransform = PlayerAircraftIconTransform(__instance);
-            if (notchLine == null || playerAircraftIconTransform == null || !TryGetNotchDirection(__instance, out var notchDirection))
+            var dynamicMap = SceneSingleton<DynamicMap>.i;
+            if (notchLine == null || playerAircraftIconTransform == null || dynamicMap == null || dynamicMap.mapImage == null ||
+                !TryGetNotchDirection(__instance, out var notchDirection))
                 return false;
 
             var flattenedNotchDirection = new Vector3(notchDirection.x, 0.0f, notchDirection.z);
@@ -61,10 +63,7 @@ internal static class ThreatItemNotchDirectionPatch
 
             var notchYawDegrees = Quaternion.LookRotation(flattenedNotchDirection, Vector3.up).eulerAngles.y;
             notchLine.transform.position = playerAircraftIconTransform.position;
-            notchLine.transform.eulerAngles = new Vector3(
-                0.0f,
-                0.0f,
-                SceneSingleton<DynamicMap>.i.mapImage.transform.eulerAngles.z - notchYawDegrees);
+            notchLine.transform.rotation = dynamicMap.mapImage.transform.rotation * Quaternion.Euler(0.0f, 0.0f, -notchYawDegrees);
 
             return false;
         }
@@ -91,12 +90,15 @@ internal static class ThreatItemNotchDirectionPatch
                 return false;
 
             var missile = ThreatMissile(__instance);
-            var aircraft = SceneSingleton<CombatHUD>.i.aircraft;
-            var worldPosition = aircraft.GlobalPosition().ToLocalPosition() + notchDirection * NotchIndicatorDistance;
+            var combatHud = SceneSingleton<CombatHUD>.i;
+            var aircraft = combatHud != null ? combatHud.aircraft : null;
             var mainCamera = APIBus.MainCamera;
             var cockpitHudCamera = APIBus.CockpitHudCamera;
-            if (mainCamera == null || cockpitHudCamera == null ||
-                !VrHudProjection.TryProjectDirectionToCockpitHud(worldPosition, out var hudWorldPosition))
+            if (missile == null || aircraft == null || mainCamera == null || cockpitHudCamera == null)
+                return false;
+
+            var worldPosition = aircraft.GlobalPosition().ToLocalPosition() + notchDirection * NotchIndicatorDistance;
+            if (!VrHudProjection.TryProjectDirectionToCockpitHud(worldPosition, out var hudWorldPosition))
                 return false;
             var mainCameraLocalNotchDirection = mainCamera.transform.InverseTransformDirection(notchDirection);
             var hudNotchDirection = cockpitHudCamera.transform.TransformDirection(mainCameraLocalNotchDirection);
@@ -104,13 +106,18 @@ internal static class ThreatItemNotchDirectionPatch
             // Keep the evasion bearing relative to the HUD camera, including
             // head translation / recentering, rather than the UI world's origin.
             notchIndicator.transform.position = hudWorldPosition;
-            var indicatorUp = Vector3.ProjectOnPlane(hudNotchDirection, cockpitHudCamera.transform.forward);
-            if (indicatorUp.sqrMagnitude <= Mathf.Epsilon)
+            var projectedNotchDirection = Vector3.ProjectOnPlane(hudNotchDirection, cockpitHudCamera.transform.forward);
+            Vector3 indicatorUp;
+            if (projectedNotchDirection.sqrMagnitude <= Mathf.Epsilon)
+            {
                 indicatorUp = cockpitHudCamera.transform.up;
-
-            indicatorUp = Vector3.Cross(-cockpitHudCamera.transform.forward, indicatorUp).normalized;
-            if (Vector3.Dot(indicatorUp, -cockpitHudCamera.transform.up) > 0.0f)
-                indicatorUp *= -1.0f;
+            }
+            else
+            {
+                indicatorUp = Vector3.Cross(-cockpitHudCamera.transform.forward, projectedNotchDirection).normalized;
+                if (Vector3.Dot(indicatorUp, -cockpitHudCamera.transform.up) > 0.0f)
+                    indicatorUp = -indicatorUp;
+            }
 
             notchIndicator.transform.rotation = Quaternion.LookRotation(
                 cockpitHudCamera.transform.forward,
@@ -149,7 +156,8 @@ internal static class ThreatItemNotchDirectionPatch
         notchDirection = Vector3.zero;
 
         var missile = ThreatMissile(threatItem);
-        var aircraft = SceneSingleton<CombatHUD>.i?.aircraft;
+        var combatHud = SceneSingleton<CombatHUD>.i;
+        var aircraft = combatHud != null ? combatHud.aircraft : null;
         var mainCamera = APIBus.MainCamera;
         if (missile == null || aircraft == null || mainCamera == null)
             return false;
@@ -188,7 +196,9 @@ internal static class ThreatItemNotchDirectionPatch
         private static void Prefix(global::ThreatItem __instance)
         {
             var indicator = NotchIndicator(__instance);
-            if (indicator != null)
+            // Use CLR reference identity: destroyed Unity GameObjects compare == null
+            // via UnityEngine.Object.op_Equality but still reside in the HashSet.
+            if (!ReferenceEquals(indicator, null))
                 CompactHiddenIndicators.Remove(indicator);
         }
     }

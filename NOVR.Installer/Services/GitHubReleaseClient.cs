@@ -32,19 +32,21 @@ public sealed class GitHubReleaseClient
             throw new InvalidOperationException("No published release is available on " + InstallerConstants.ReleaseChannel +
                 ". Your installed files have not been changed. Use a provided NOVR package until a release is published.", ex);
         }
-        var version = new ReleaseVersion(release.TagName);
+        var tagName = release.TagName!;
+        var version = new ReleaseVersion(tagName);
         var preferredName = "NOVR-steam-frame-" + version + ".zip";
-        var asset = release.Assets.SingleOrDefault(a => a.Name.Equals(preferredName, StringComparison.OrdinalIgnoreCase))
-                    ?? release.Assets.SingleOrDefault(a => a.Name.Equals("NOVR.zip", StringComparison.OrdinalIgnoreCase));
+        var assets = release.Assets ?? [];
+        var asset = assets.SingleOrDefault(a => a is not null && string.Equals(a.Name, preferredName, StringComparison.OrdinalIgnoreCase))
+                    ?? assets.SingleOrDefault(a => a is not null && string.Equals(a.Name, "NOVR.zip", StringComparison.OrdinalIgnoreCase));
         if (asset is null)
             throw new InvalidOperationException("The fork release has no supported NOVR package. Expected " + preferredName + " or NOVR.zip; no files have been changed.");
-        var hash = await ExpectedHashAsync(asset, release.Assets, cancellationToken);
+        var hash = await ExpectedHashAsync(asset, assets, cancellationToken);
         if (hash is null)
             throw new InvalidOperationException("This NOVR release has no SHA-256 checksum. Publish " + asset.Name + ".sha256 alongside the package, or use a GitHub asset with a SHA-256 digest. No files have been changed.");
-        var download = await DownloadAssetAsync(asset, tempDir, progress, release.TagName, hash, cancellationToken);
+        var download = await DownloadAssetAsync(asset, tempDir, progress, tagName, hash, cancellationToken);
         try
         {
-            NovrPackage.Validate(download, release.TagName);
+            NovrPackage.Validate(download, tagName);
         }
         catch { File.Delete(download); throw; }
         FoundNOVRRelease = version;
@@ -55,11 +57,19 @@ public sealed class GitHubReleaseClient
     {
         progress.Report("Checking latest BepInEx 5 release...");
         var release = await GetLatestBepInEx5ReleaseAsync(cancellationToken);
-        var asset = release.Assets.SingleOrDefault(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) &&
-            a.Name.Contains("BepInEx", StringComparison.OrdinalIgnoreCase) && a.Name.Contains("win_x64", StringComparison.OrdinalIgnoreCase));
+        var assets = release.Assets ?? [];
+        var asset = assets.SingleOrDefault(a =>
+            a is not null &&
+            !string.IsNullOrEmpty(a.Name) &&
+            a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) &&
+            a.Name.Contains("BepInEx", StringComparison.OrdinalIgnoreCase) &&
+            a.Name.Contains("win_x64", StringComparison.OrdinalIgnoreCase));
         if (asset is null)
             throw new InvalidOperationException("Latest BepInEx 5 release does not contain a Windows x64 ZIP asset.");
-        return await DownloadAssetAsync(asset, tempDir, progress, release.TagName, DigestHash(asset.Digest), cancellationToken);
+        var expectedHash = await ExpectedHashAsync(asset, assets, cancellationToken);
+        if (expectedHash is null)
+            progress.Report($"No SHA-256 checksum published for {asset.Name}; proceeding with HTTPS download.");
+        return await DownloadAssetAsync(asset, tempDir, progress, release.TagName!, expectedHash, cancellationToken);
     }
 
     private async Task<string?> ExpectedHashAsync(GitHubAsset asset, GitHubAsset[] assets, CancellationToken cancellationToken)
@@ -67,7 +77,7 @@ public sealed class GitHubReleaseClient
         var digest = DigestHash(asset.Digest);
         if (digest is not null)
             return digest;
-        var checksum = assets.SingleOrDefault(a => a.Name.Equals(asset.Name + ".sha256", StringComparison.OrdinalIgnoreCase));
+        var checksum = assets.SingleOrDefault(a => a is not null && string.Equals(a.Name, asset.Name + ".sha256", StringComparison.OrdinalIgnoreCase));
         if (checksum is null)
             return null;
         ValidateDownloadUrl(checksum.BrowserDownloadUrl);
@@ -110,14 +120,8 @@ public sealed class GitHubReleaseClient
                            ?? throw new InvalidOperationException($"Could not read releases for {owner}/{repo}.");
             foreach (var release in releases)
             {
-                if (release is null || release.Draft || string.IsNullOrWhiteSpace(release.TagName))
+                if (release is null || release.Draft || !ReleaseVersion.TryParse(release.TagName, out var version))
                     continue;
-                ReleaseVersion version;
-                try
-                {
-                    version = new ReleaseVersion(release.TagName);
-                }
-                catch (ArgumentException) { continue; }
                 if (latest is null || version > latestVersion)
                 {
                     latest = release;
@@ -135,13 +139,18 @@ public sealed class GitHubReleaseClient
     {
         await using var stream = await _httpClient.GetStreamAsync($"https://api.github.com/repos/{InstallerConstants.BepInExOwner}/{InstallerConstants.BepInExRepo}/releases?per_page=30", cancellationToken);
         var releases = await JsonSerializer.DeserializeAsync<GitHubRelease[]>(stream, JsonOptions, cancellationToken);
-        return releases?.FirstOrDefault(r => r.TagName.StartsWith("v5.", StringComparison.OrdinalIgnoreCase))
+        return releases?.FirstOrDefault(r =>
+                   r is not null &&
+                   !r.Draft &&
+                   !r.Prerelease &&
+                   !string.IsNullOrWhiteSpace(r.TagName) &&
+                   r.TagName.StartsWith("v5.", StringComparison.OrdinalIgnoreCase))
                ?? throw new InvalidOperationException("Could not find a BepInEx 5 release.");
     }
 
     private async Task<string> DownloadAssetAsync(GitHubAsset asset, string tempDir, IProgress<string> progress, string releaseName, string? expectedHash, CancellationToken cancellationToken)
     {
-        if (Path.GetFileName(asset.Name) != asset.Name || asset.Name.Contains('\\') || asset.Name.Contains(':'))
+        if (string.IsNullOrWhiteSpace(asset.Name) || Path.GetFileName(asset.Name) != asset.Name || asset.Name.Contains('\\') || asset.Name.Contains(':'))
             throw new InvalidDataException("Release asset filename is invalid.");
         ValidateDownloadUrl(asset.BrowserDownloadUrl);
         Directory.CreateDirectory(tempDir);
@@ -174,7 +183,11 @@ public sealed class GitHubReleaseClient
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Host != "github.com")
             throw new InvalidDataException("Release download must originate from GitHub over HTTPS.");
     }
-    private sealed record GitHubRelease([property: System.Text.Json.Serialization.JsonPropertyName("tag_name")] string TagName, GitHubAsset[] Assets, bool Draft);
+    private sealed record GitHubRelease(
+        [property: System.Text.Json.Serialization.JsonPropertyName("tag_name")] string? TagName,
+        GitHubAsset[]? Assets,
+        bool Draft,
+        bool Prerelease);
     private sealed record GitHubAsset(string Name,
         [property: System.Text.Json.Serialization.JsonPropertyName("browser_download_url")] string BrowserDownloadUrl, string? Digest);
 }

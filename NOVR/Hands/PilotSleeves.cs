@@ -36,17 +36,19 @@ internal sealed class PilotSleeves : IDisposable
     {
         _root = root;
         _source = source;
-        _sourceBones = source.bones;
+        _sourceBones = source.bones ?? Array.Empty<Transform>();
         for (var side = 0; side < 2; side++)
         {
             var suffix = side == 0 ? "_L" : "_R";
-            _arm[side, UpperArmSlot] = Array.FindIndex(_sourceBones, b => b.name == "upperarm" + suffix);
-            _arm[side, ForearmSlot] = Array.FindIndex(_sourceBones, b => b.name == "forearm" + suffix);
-            _arm[side, HandSlot] = Array.FindIndex(_sourceBones, b => b.name == "hand" + suffix);
+            _arm[side, UpperArmSlot] = Array.FindIndex(_sourceBones, b => b != null && b.name == "upperarm" + suffix);
+            _arm[side, ForearmSlot] = Array.FindIndex(_sourceBones, b => b != null && b.name == "forearm" + suffix);
+            _arm[side, HandSlot] = Array.FindIndex(_sourceBones, b => b != null && b.name == "hand" + suffix);
         }
         try
         {
             Create(source.sharedMesh, weights, uv, materials);
+            if (Count == 0)
+                Dispose();
         }
         catch
         {
@@ -77,7 +79,11 @@ internal sealed class PilotSleeves : IDisposable
 
     private void Create(Mesh source, BoneWeight[] weights, Vector2[] uv, PilotHandMaterials materials)
     {
-        if (source.vertexCount > 20000 || weights.Length != source.vertexCount || uv.Length != source.vertexCount)
+        if (source == null || _sourceBones.Length == 0 || source.vertexCount > 20000 ||
+            weights.Length != source.vertexCount || uv.Length != source.vertexCount)
+            return;
+        var sourceBindposes = source.bindposes;
+        if (sourceBindposes == null || sourceBindposes.Length == 0)
             return;
         var vertices = PilotMeshData.ReadVectors(source, VertexAttribute.Position);
         if (vertices == null)
@@ -94,19 +100,22 @@ internal sealed class PilotSleeves : IDisposable
         _copies = new Transform[_sourceBones.Length + 2];
         for (var i = 0; i < _copies.Length; i++)
         {
-            _copies[i] = CreateChild(i < _sourceBones.Length ? "Sleeve " + _sourceBones[i].name :
-                i == _sourceBones.Length ? "Sleeve left elbow support" : "Sleeve right elbow support").transform;
+            _copies[i] = CreateChild(i < _sourceBones.Length
+                ? "Sleeve " + (_sourceBones[i] != null ? _sourceBones[i].name : "missing bone " + i)
+                : i == _sourceBones.Length ? "Sleeve left elbow support" : "Sleeve right elbow support").transform;
         }
         var bindposes = new Matrix4x4[_copies.Length];
-        Array.Copy(source.bindposes, bindposes, source.bindposes.Length);
-        bindposes[_sourceBones.Length] = bindposes[_sourceBones.Length + 1] = Matrix4x4.identity;
+        for (var i = 0; i < bindposes.Length; i++)
+            bindposes[i] = Matrix4x4.identity;
+        Array.Copy(sourceBindposes, bindposes, Math.Min(sourceBindposes.Length, _sourceBones.Length));
 
         for (var side = 0; side < 2; side++)
         {
             var upper = _arm[side, UpperArmSlot];
             var fore = _arm[side, ForearmSlot];
             var hand = _arm[side, HandSlot];
-            if (upper < 0 || fore < 0 || hand < 0)
+            if (upper < 0 || fore < 0 || hand < 0 ||
+                upper >= sourceBindposes.Length || fore >= sourceBindposes.Length || hand >= sourceBindposes.Length)
                 continue;
             for (var joint = 0; joint < 3; joint++)
             {
@@ -176,14 +185,18 @@ internal sealed class PilotSleeves : IDisposable
 
     internal void UpdateBaseline(Vector3 shift)
     {
-        // The aircraft can outlive the native pilot renderer during teardown.
-        if (_source == null)
+        // The aircraft can outlive the native pilot renderer during teardown,
+        // and early exits or disposal leave _copies empty.
+        if (_source == null || Count == 0 || _copies.Length < _sourceBones.Length + 2)
             return;
         for (var i = 0; i < _sourceBones.Length; i++)
         {
-            _copies[i].position = _sourceBones[i].position + shift;
-            _copies[i].rotation = _sourceBones[i].rotation;
-            _copies[i].localScale = _sourceBones[i].lossyScale;
+            var sourceBone = _sourceBones[i];
+            if (sourceBone == null || _copies[i] == null)
+                continue;
+            _copies[i].position = sourceBone.position + shift;
+            _copies[i].rotation = sourceBone.rotation;
+            _copies[i].localScale = sourceBone.lossyScale;
         }
 
         // Keep the native shoulder anchor, but solve from an immutable arm
@@ -192,12 +205,14 @@ internal sealed class PilotSleeves : IDisposable
         for (var side = 0; side < 2; side++)
         {
             var upper = _arm[side, UpperArmSlot];
-            if (upper < 0 || _sleeves[side] == null)
+            if (upper < 0 || _sleeves[side] == null || _sourceBones[upper] == null || _copies[upper] == null)
                 continue;
             var shoulder = _copies[upper].position;
             for (var joint = 0; joint < 3; joint++)
             {
                 var copy = _copies[_arm[side, joint]];
+                if (copy == null)
+                    continue;
                 copy.position = shoulder + _source.transform.TransformVector(_restPositions[side, joint] - _restPositions[side, UpperArmSlot]);
                 copy.rotation = _source.transform.rotation * _restRotations[side, joint];
                 copy.localScale = _source.transform.lossyScale;
@@ -219,12 +234,12 @@ internal sealed class PilotSleeves : IDisposable
     private void UpdateSleeveBounds(int side)
     {
         var sleeve = _sleeves[side];
-        if (sleeve == null || _source == null)
+        if (sleeve == null || _source == null || _copies.Length < _sourceBones.Length + 2)
             return;
         var u = _arm[side, UpperArmSlot];
         var f = _arm[side, ForearmSlot];
         var h = _arm[side, HandSlot];
-        if (u < 0 || f < 0 || h < 0)
+        if (u < 0 || f < 0 || h < 0 || _copies[u] == null || _copies[f] == null || _copies[h] == null)
             return;
         // Skinned bounds use the root-bone space (Unity's inspector uses
         // actualRootBone.localToWorldMatrix), which can differ from the renderer.
@@ -247,11 +262,14 @@ internal sealed class PilotSleeves : IDisposable
         var upperIndex = _arm[side, UpperArmSlot];
         var forearmIndex = _arm[side, ForearmSlot];
         var handIndex = _arm[side, HandSlot];
-        if (upperIndex < 0 || forearmIndex < 0 || handIndex < 0)
+        if (upperIndex < 0 || forearmIndex < 0 || handIndex < 0 ||
+            _copies.Length < _sourceBones.Length + 2 || _sourceBones[upperIndex] == null)
             return 0;
         var upper = _copies[upperIndex];
         var forearm = _copies[forearmIndex];
         var hand = _copies[handIndex];
+        if (upper == null || forearm == null || hand == null)
+            return 0;
         var shoulder = upper.position;
         var target = glove.position;
         var upperLength = Vector3.Distance(upper.position, forearm.position);
@@ -304,9 +322,13 @@ internal sealed class PilotSleeves : IDisposable
 
     private void UpdateElbowSupport(int side)
     {
+        if (_copies.Length < _sourceBones.Length + 2)
+            return;
         var upper = _copies[_arm[side, UpperArmSlot]];
         var forearm = _copies[_arm[side, ForearmSlot]];
         var support = _copies[_sourceBones.Length + side];
+        if (upper == null || forearm == null || support == null)
+            return;
         support.SetPositionAndRotation(forearm.position, Quaternion.Slerp(upper.rotation, forearm.rotation, .5f));
         support.localScale = forearm.localScale;
     }

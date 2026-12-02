@@ -8,7 +8,7 @@ namespace NOVR.VrUi.SpecialBehavior;
 [DefaultExecutionOrder(90)]
 internal sealed class InstrumentBrightness : MonoBehaviour
 {
-    private CanvasGroup? _group;
+    private HudCanvasGroupLease? _group;
     internal static void Add(Transform target)
     {
         if (!target.TryGetComponent<InstrumentBrightness>(out _))
@@ -16,24 +16,18 @@ internal sealed class InstrumentBrightness : MonoBehaviour
     }
     private void Awake()
     {
-        _group = gameObject.AddComponent<CanvasGroup>();
+        _group = new HudCanvasGroupLease(gameObject);
     }
     private void LateUpdate()
     {
-        if (_group == null)
-            return;
-        var alpha = ModConfiguration.Instance.InstrumentBrightness.Value;
-        if (_group.alpha != alpha)
-            _group.alpha = alpha;
+        _group?.Apply(ModConfiguration.Instance.InstrumentBrightness.Value);
     }
     private void OnDisable()
     {
-        if (_group != null)
-            _group.alpha = 1f;
+        _group?.Restore();
     }
     private void OnDestroy()
     {
-        if (_group != null)
-            Destroy(_group);
+        _group?.Release();
     }
 }

@@ -64,8 +64,8 @@ internal static class ManagedPayloadUpgrade
                     foreach (var directory in previousResolver.GetSearchDirectories())
                         resolver.AddSearchDirectory(directory);
             }
-            if (!string.Equals(replacement.Name.FullName, assembly.Name.FullName, StringComparison.Ordinal))
-                throw new InvalidDataException("XR payload identity does not match " + assembly.Name.FullName + ".");
+            if (!string.Equals(replacement.Name.Name, assembly.Name.Name, StringComparison.Ordinal))
+                throw new InvalidDataException("XR payload identity does not match " + assembly.Name.Name + ".");
             var requiredType = assembly.Name.Name == "Unity.XR.OpenXR"
                 ? "UnityEngine.XR.OpenXR.OpenXRSettings" : "UnityEngine.XR.Management.XRManagerSettings";
             if (replacement.MainModule.GetType(requiredType) == null)

@@ -44,18 +44,21 @@ internal static class DynamicMapRadarVisualizationRotationSafePatch
                 if (vectorImage != null)
                     Object.Destroy(vectorImage.gameObject);
 
-                if (dynamicMap != null)
-                    ((IList)RadarVisualizationsField.GetValue(dynamicMap)).Remove(__instance);
+                if (dynamicMap != null && RadarVisualizationsField.GetValue(dynamicMap) is IList visualizations)
+                    visualizations.Remove(__instance);
 
                 return false;
             }
+
+            if (dynamicMap == null || dynamicMap.iconLayer == null)
+                return false;
 
             var iconLayer = dynamicMap.iconLayer.transform;
             var emitterMapPosition = emitter.GlobalPosition().AsVector3() * dynamicMap.mapDisplayFactor;
             var emitterLocalPosition = new Vector3(emitterMapPosition.x, emitterMapPosition.z, 0.0f);
             vectorImage.transform.localPosition = emitterLocalPosition;
 
-            if (DynamicMap.TryGetMapIcon(combatHud.aircraft, out var aircraftIcon))
+            if (DynamicMap.TryGetMapIcon(combatHud.aircraft, out var aircraftIcon) && aircraftIcon != null)
             {
                 var aircraftLocalPosition = iconLayer.InverseTransformPoint(aircraftIcon.transform.position);
                 var localDelta = aircraftLocalPosition - emitterLocalPosition;

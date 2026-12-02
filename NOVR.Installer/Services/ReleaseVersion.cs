@@ -6,15 +6,32 @@ public readonly struct ReleaseVersion : IEquatable<ReleaseVersion>, IComparable<
     private readonly Version? _number;
     public ReleaseVersion(string meta)
     {
-        var tag = meta.Split('\n')[0].Trim();
+        if (!TryParse(meta, out var parsed))
+            throw new ArgumentException("Expected a release version such as 0.4.7.3 or v0.4.7.3.", nameof(meta));
+        _number = parsed._number;
+        Version = parsed.Version;
+    }
+
+    private ReleaseVersion(Version number, string tag)
+    {
+        _number = number;
+        Version = tag;
+    }
+
+    public static bool TryParse(string? meta, out ReleaseVersion result)
+    {
+        result = default;
+        if (string.IsNullOrWhiteSpace(meta))
+            return false;
+        var tag = meta.Split('\n')[0].Trim().TrimStart('\uFEFF');
         if (tag.StartsWith('v') || tag.StartsWith('V'))
             tag = tag[1..];
         var parts = tag.Split('.');
         if (parts.Length is not (3 or 4) || parts.Any(p => p.Length == 0 || p.Any(c => c < '0' || c > '9')) ||
             !System.Version.TryParse(tag, out var version))
-            throw new ArgumentException("Expected a release version such as 0.4.7.3 or v0.4.7.3.", nameof(meta));
-        _number = new Version(version.Major, version.Minor, version.Build, Math.Max(0, version.Revision));
-        Version = tag;
+            return false;
+        result = new ReleaseVersion(new Version(version.Major, version.Minor, version.Build, Math.Max(0, version.Revision)), tag);
+        return true;
     }
 
     public string Version { get; } = "0.0.0";

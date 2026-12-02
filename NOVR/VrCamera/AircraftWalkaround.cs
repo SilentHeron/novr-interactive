@@ -152,14 +152,22 @@ internal sealed class AircraftWalkaround : MonoBehaviour
         }
     }
 
-    // The first step or turn notes where the player started.
+    // Before each step or turn, capture where the player started, or adopt any
+    // value the player changed in between (e.g. a recentre) as the new home so
+    // subsequent moves do not revert that recentre on GoHome().
     private void Begin()
     {
-        if (_walked)
+        if (!_walked)
+        {
+            _walked = true;
+            _homeAnchor = _setAnchor = NOVRHeadsetData.TranslationAnchor;
+            _homeRotation = _setRotation = NOVRHeadsetData.RotationCalibrationOffset;
             return;
-        _walked = true;
-        _homeAnchor = NOVRHeadsetData.TranslationAnchor;
-        _homeRotation = NOVRHeadsetData.RotationCalibrationOffset;
+        }
+        if (NOVRHeadsetData.TranslationAnchor != _setAnchor)
+            _homeAnchor = _setAnchor = NOVRHeadsetData.TranslationAnchor;
+        if (NOVRHeadsetData.RotationCalibrationOffset != _setRotation)
+            _homeRotation = _setRotation = NOVRHeadsetData.RotationCalibrationOffset;
     }
 
     private void Remember()

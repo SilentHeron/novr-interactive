@@ -1,4 +1,7 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using BepInEx.Configuration;
@@ -32,7 +35,14 @@ internal sealed class CockpitProfiles : MonoBehaviour
     {
         get; private set;
     }
-    internal static int ActiveSlot => Instance?._slots?.Active.Value ?? 1;
+    internal static int ActiveSlot
+    {
+        get
+        {
+            var slot = Instance?._slots?.Active.Value ?? 1;
+            return ValidSlot(slot) ? slot : 1;
+        }
+    }
     internal static Vector3 SeatOffset => Instance?._seatPreview ?? Instance?._current?.Seat.Value ?? Vector3.zero;
     internal static Vector3 StickPosition => CockpitLayout.StickPreview ?? Instance?._current?.Stick.Value ?? (Vector3)ModConfiguration.Instance.MotionControls.StickPosition.DefaultValue;
     internal static Vector3 ThrottlePosition => CockpitLayout.ThrottlePreview ?? Instance?._current?.Throttle.Value ?? (Vector3)ModConfiguration.Instance.MotionControls.ThrottlePosition.DefaultValue;
@@ -43,7 +53,7 @@ internal sealed class CockpitProfiles : MonoBehaviour
     private void Update() => Refresh();
     internal void Refresh()
     {
-        if (CameraStateManager.cameraMode != CameraMode.cockpit || !GameManager.GetLocalAircraft(out var aircraft) || aircraft.definition == null)
+        if (!GameManager.GetLocalAircraft(out var aircraft) || aircraft.definition == null)
         {
             _current = null;
             _slots = null;
@@ -60,6 +70,21 @@ internal sealed class CockpitProfiles : MonoBehaviour
             _key = null;
             _seatPreview = null;
             AircraftName = "Aircraft loading";
+            return;
+        }
+        if (CameraStateManager.cameraMode != CameraMode.cockpit)
+        {
+            // Keep the active aircraft's slot stable while in external views so
+            // HUD widgets and alerts do not tear down or reset to Slot 1.
+            // Seat offsets remain cockpit-only.
+            _current = null;
+            _seatPreview = null;
+            if (_key != identity)
+            {
+                _slots = null;
+                _key = null;
+                AircraftName = "No aircraft";
+            }
             return;
         }
         var leftHanded = ModConfiguration.Instance.MotionControls.LeftHanded.Value;
@@ -152,11 +177,15 @@ internal sealed class CockpitProfiles : MonoBehaviour
         if (!sharedHandedness.Value)
         {
             var legacy = Section(identity + (leftHanded ? ":left" : ":right"));
-            profile.Seat.Value = config.Bind(legacy, "Seat Offset", Vector3.zero, "Legacy seat translation for " + identity).Value;
-            profile.Stick.Value = config.Bind(legacy, "Stick Position", profile.DefaultStick, "Legacy stick placement for " + identity).Value;
-            profile.Throttle.Value = config.Bind(legacy, "Throttle Position", profile.DefaultThrottle, "Legacy throttle placement for " + identity).Value;
-            anchored.Value = config.Bind(legacy, "Cockpit Anchored Handles Applied", false, "Legacy cockpit anchoring migration state.").Value;
-            if (lowered != null)
+            if (HasConfigKey(config, legacy, "Seat Offset"))
+                profile.Seat.Value = config.Bind(legacy, "Seat Offset", Vector3.zero, "Legacy seat translation for " + identity).Value;
+            if (HasConfigKey(config, legacy, "Stick Position"))
+                profile.Stick.Value = config.Bind(legacy, "Stick Position", profile.DefaultStick, "Legacy stick placement for " + identity).Value;
+            if (HasConfigKey(config, legacy, "Throttle Position"))
+                profile.Throttle.Value = config.Bind(legacy, "Throttle Position", profile.DefaultThrottle, "Legacy throttle placement for " + identity).Value;
+            if (HasConfigKey(config, legacy, "Cockpit Anchored Handles Applied"))
+                anchored.Value = config.Bind(legacy, "Cockpit Anchored Handles Applied", false, "Legacy cockpit anchoring migration state.").Value;
+            if (lowered != null && HasConfigKey(config, legacy, "Lower Collective Default Applied"))
                 lowered.Value = config.Bind(legacy, "Lower Collective Default Applied", false, "Legacy collective default migration state.").Value;
         }
         if (lowered != null && !lowered.Value)
@@ -188,7 +217,7 @@ internal sealed class CockpitProfiles : MonoBehaviour
         if (!ValidSlot(slot))
             return false;
         Refresh();
-        if (_slots == null)
+        if (_slots == null || _current == null)
             return false;
         _slots.Active.Value = slot;
         _current = _slots.Slots[slot - 1];
@@ -205,7 +234,7 @@ internal sealed class CockpitProfiles : MonoBehaviour
         if (!ValidSlot(slot) || !TrackedControllers.Finite(seat) || !TrackedControllers.Finite(stick) || !TrackedControllers.Finite(throttle))
             return false;
         Refresh();
-        if (_slots == null)
+        if (_slots == null || _current == null)
             return false;
         var target = _slots.Slots[slot - 1];
         target.Seat.Value = BoundSeat(seat);
@@ -250,11 +279,36 @@ internal sealed class CockpitProfiles : MonoBehaviour
         Refresh();
         if (_current == null)
             return;
+        _seatPreview = null;
         _current.Seat.Value = Vector3.zero;
         _current.Stick.Value = _current.DefaultStick;
         _current.Throttle.Value = _current.DefaultThrottle;
         MotionFlightController.Instance?.ResetGrips();
         ModConfiguration.Instance.Config.Save();
+    }
+    private static bool HasConfigKey(ConfigFile config, string section, string key)
+    {
+        var type = config.GetType();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        foreach (var name in new[] { "OrphanedEntries", "Entries" })
+        {
+            var property = type.GetProperty(name, flags);
+            if (property?.GetValue(config) is not IDictionary dictionary)
+                continue;
+            foreach (var entryKey in dictionary.Keys)
+            {
+                if (entryKey == null)
+                    continue;
+                var keyType = entryKey.GetType();
+                if (string.Equals(keyType.GetProperty("Section")?.GetValue(entryKey) as string, section, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(keyType.GetProperty("Key")?.GetValue(entryKey) as string, key, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+        var entriesField = type.GetField("_entries", flags);
+        if (entriesField?.GetValue(config) is IDictionary rawEntries)
+            return rawEntries.Contains((section, key));
+        return false;
     }
     private static bool ValidSlot(int slot) => slot >= 1 && slot <= SlotCount;
     private static Vector3 BoundSeat(Vector3 value) => !TrackedControllers.Finite(value) ? Vector3.zero :

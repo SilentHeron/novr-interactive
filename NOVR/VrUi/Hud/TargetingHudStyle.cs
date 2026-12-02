@@ -31,14 +31,16 @@ internal sealed class TargetingHudStyle : MonoBehaviour
 
     private void UpdateAircraftLabels(CombatHUD? combat)
     {
-        if (_labelOwner != combat)
+        if (combat == null)
+            combat = null;
+        if (!ReferenceEquals(_labelOwner, combat))
         {
             RestoreAircraftLabels();
             _labelOwner = combat;
             _targetTextStyle = combat == null || TargetText == null ? null : HudElementStyle.Add(TargetText(combat), HudElementKind.Label);
             _targetInfoStyle = combat == null || TargetInfo == null ? null : HudElementStyle.Add(TargetInfo(combat), HudElementKind.Label);
         }
-        var targets = combat?.GetTargetList();
+        var targets = combat != null ? combat.GetTargetList() : null;
         var affiliation = LabelAffiliation(targets != null && targets.Count > 0 ? targets[0] : null);
         // These are shared native labels for the first selected target, not
         // children of each HUDUnitMarker. Do not infer affiliation from color
@@ -49,7 +51,7 @@ internal sealed class TargetingHudStyle : MonoBehaviour
             _targetInfoStyle.SetAircraftLabelAffiliation(affiliation);
     }
 
-    internal static AircraftLabelAffiliation LabelAffiliation(Unit? unit) => unit is Aircraft
+    internal static AircraftLabelAffiliation LabelAffiliation(Unit? unit) => unit != null && unit is Aircraft
         ? DynamicMap.GetFactionMode(unit.NetworkHQ) switch
         {
             FactionMode.Friendly => AircraftLabelAffiliation.Friendly,
@@ -82,6 +84,8 @@ internal sealed class TargetingHudStyle : MonoBehaviour
         // one reference each frame styles a new widget before it is first
         // drawn, even if the switch patch could not be installed.
         var weapon = combat != null && WeaponState != null ? WeaponState(combat) : null;
+        if (weapon == null)
+            weapon = null;
         if (!ReferenceEquals(weapon, _styledWeapon))
         {
             _styledWeapon = weapon;
@@ -124,6 +128,8 @@ internal sealed class TargetingHudStyle : MonoBehaviour
     // half a second, so the switch patch styles it before its first frame.
     internal static void StyleWeaponState(HUDWeaponState state)
     {
+        if (state == null)
+            return;
         var widget = state is HUDMissileState || state is HUDLaserGuidedState || state is HUDCargoState;
         if (widget)
         {
@@ -132,14 +138,14 @@ internal sealed class TargetingHudStyle : MonoBehaviour
             // Target-designator objects are outside this hierarchy.
             foreach (var graphic in state.GetComponentsInChildren<Graphic>(true))
                 // TMP's parent callback already styles every material mesh.
-                if (graphic is not TMP_SubMeshUI)
+                if (graphic != null && graphic is not TMP_SubMeshUI)
                     HudElementStyle.Add(graphic, HudElementKind.Weapon, state.transform);
             return;
         }
         foreach (var field in FieldsOf(state.GetType()))
         {
             var value = field.GetValue(state);
-            if (value is Graphic single)
+            if (value is Graphic single && single != null)
                 Register(state, field, single);
             else if (value is Graphic[] graphics)
                 foreach (var graphic in graphics)

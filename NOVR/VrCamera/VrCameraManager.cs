@@ -81,7 +81,12 @@ public class VrCameraManager : MonoBehaviour
                 // anti-aliasing in step from the enabled tracked child instead.
                 var root = camera.transform.parent != null ? camera.transform.parent.GetComponent<Camera>() : null;
                 if (root != null)
+                {
                     SyncBaseCameraSettings(root, camera);
+                    var stateManager = global::SceneSingleton<global::CameraStateManager>.i;
+                    if (stateManager != null && stateManager.mainCamera == root)
+                        stateManager.mainCamera = camera;
+                }
                 continue;
             }
             if (role == CameraRole.GameMain)
@@ -160,6 +165,7 @@ public class VrCameraManager : MonoBehaviour
         trackedCameraObject.AddComponent<VrCamera>();
         trackedCameraObject.AddComponent<VrCockpitNearClip>();
         trackedCameraObject.AddComponent<VrFarClip>();
+        SyncCameraStateManager(rootCamera, trackedCamera);
 
         IgnoredCameras.Add(rootCamera);
         IgnoredCameras.Add(trackedCamera);
@@ -196,9 +202,21 @@ public class VrCameraManager : MonoBehaviour
         if (trackedCamera.GetComponent<VrFarClip>() == null)
             trackedCamera.gameObject.AddComponent<VrFarClip>();
         SyncBaseCameraSettings(rootCamera, trackedCamera);
+        SyncCameraStateManager(rootCamera, trackedCamera);
 
         IgnoredCameras.Add(rootCamera);
         IgnoredCameras.Add(trackedCamera);
+    }
+
+    private static void SyncCameraStateManager(Camera rootCamera, Camera trackedCamera)
+    {
+        var stateManager = rootCamera.GetComponent<global::CameraStateManager>();
+        if (stateManager != null && stateManager.mainCamera != trackedCamera)
+            stateManager.mainCamera = trackedCamera;
+        var singleton = global::SceneSingleton<global::CameraStateManager>.i;
+        if (singleton != null && singleton != stateManager &&
+            (singleton.gameObject == rootCamera.gameObject || singleton.mainCamera == rootCamera))
+            singleton.mainCamera = trackedCamera;
     }
 
     // Camera.CopyFrom copies no URP data. The stock flight scene's base camera

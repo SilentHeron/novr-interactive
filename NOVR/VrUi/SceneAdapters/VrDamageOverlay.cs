@@ -31,7 +31,9 @@ internal sealed class VrDamageOverlay : MonoBehaviour
     {
         var gameplay = SceneSingleton<GameplayUI>.i;
         var source = gameplay != null ? gameplay.hurt : null;
-        if (_source != source)
+        if (source == null)
+            source = null;
+        if (!ReferenceEquals(_source, source))
         {
             Release();
             _source = source;
@@ -86,7 +88,9 @@ internal sealed class VrDamageOverlay : MonoBehaviour
     private void RefreshMaterial()
     {
         var source = _source!.material;
-        if (_sourceMaterial != source || _material == null || _material.shader != source.shader)
+        if (source == null)
+            return;
+        if (!ReferenceEquals(_sourceMaterial, source) || _material == null || _material.shader != source.shader)
         {
             if (_material != null)
                 Destroy(_material);

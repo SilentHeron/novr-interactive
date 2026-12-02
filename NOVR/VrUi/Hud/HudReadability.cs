@@ -67,11 +67,14 @@ internal sealed class HudReadability : MonoBehaviour
         }
         var config = ModConfiguration.Instance;
         var camera = APIBus.CockpitHudCamera;
-        var originalPosition = transform.parent != null ? transform.parent.TransformPoint(_basePosition) : _basePosition;
-        var direction = originalPosition - camera.transform.position;
-        var ratio = config.HudPanelDistance.Value / Mathf.Max(0.01f, direction.magnitude);
-        transform.position = camera.transform.position + direction * ratio;
-        transform.localScale = _baseScale * (config.HudPanelScale.Value * ratio);
+        if (camera != null)
+        {
+            var originalPosition = transform.parent != null ? transform.parent.TransformPoint(_basePosition) : _basePosition;
+            var direction = originalPosition - camera.transform.position;
+            var ratio = config.HudPanelDistance.Value / Mathf.Max(0.01f, direction.magnitude);
+            transform.position = camera.transform.position + direction * ratio;
+            transform.localScale = _baseScale * (config.HudPanelScale.Value * ratio);
+        }
         var incomingMissile = _secondary && _threats != null && _threats.transform.childCount > 0;
         // The lower-left source container also held the minimized map. Once
         // that map moves, retain native threat/text fallbacks without its empty

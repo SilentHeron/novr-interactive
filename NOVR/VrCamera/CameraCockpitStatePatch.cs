@@ -31,6 +31,8 @@ public class CameraCockpitStatePatch
         [HarmonyPostfix]
         private static void Postfix(CameraCockpitState __instance, CameraStateManager cam)
         {
+            if (!UnityEngine.XR.XRSettings.enabled)
+                return;
             PanView(__instance) = 0.0f;
             TiltView(__instance) = 0.0f;
         }

@@ -198,14 +198,20 @@ using (var f = new Fixture())
     Check(Native.LiveScopes.Count == 0 && Native.Events[^1].id == 3,
         "The frame-end guard retires a missing End and restores full-rate rendering.");
     f.Execute(f.Renderer.Passes[1], ref data);
+    var eventsBeforeDisable = Native.Events.Count;
     f.Disable();
-    Check(Native.LiveScopes.Count == 0 && !Native.Enabled && Native.Events[^1].id == 4,
-        "Teardown ends queued ownership before shutting down the native backend.");
+    Check(Native.LiveScopes.Count == 0 && !Native.Enabled && Native.Events[^1].id == 4 &&
+          Native.Events.Skip(eventsBeforeDisable).All(e => e.id != 2),
+        "Teardown shuts down cleanly without submitting an immediate End ahead of a deferred Begin.");
     Check(!FixedFoveationRuntime.IsAvailable && RenderPipelineManager.Subscribers == 0 && Harmony.Unpatches == 1,
         "Teardown clears availability and removes its managed render hooks.");
+    Native.LeftApplied = 50;
+    Native.RightApplied = 50;
     f.Reenable();
     f.Tick();
     f.Tick();
+    Check(!FixedFoveationRuntime.Status.Contains("applied to both eyes"),
+        "Re-enabling syncs baseline counters so pre-existing native counts do not claim active shading before new scopes run.");
     Check(FixedFoveationRuntime.IsAvailable && Native.Constructed == 2 && RenderPipelineManager.Subscribers == 1 && Harmony.Patches == 2,
         "Re-enabling re-probes the device and installs exactly one set of managed hooks.");
     f.Render(ref data);

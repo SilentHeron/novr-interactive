@@ -122,13 +122,7 @@ public sealed class ControllerBindings
     internal static bool IsButtonAvailable(ControllerBindingProfile profile, bool left, ControllerButton button) => ControllerBindingDefaults.IsButtonAvailable(profile, left, button);
     internal static bool IsBindingAvailable(ControllerBindingProfile profile, bool left, ControllerActionId action, ControllerButton button) =>
         ControllerBindingDefaults.IsBindingAvailable(profile, left, action, button);
-    internal ControllerBindingProfile ButtonProfile(bool left) => TrackedControllers.Profile(left) switch
-    {
-        ControllerHardwareProfile.SteamFrame => ControllerBindingProfile.Frame,
-        ControllerHardwareProfile.Touch => ControllerBindingProfile.Touch,
-        ControllerHardwareProfile.Other => ControllerBindingProfile.Touch,
-        _ => EffectiveProfile
-    };
+    internal ControllerBindingProfile ButtonProfile(bool left) => EffectiveProfile;
     internal bool IsButtonAvailable(ControllerActionBinding binding, bool leftHanded)
     {
         var left = ResolveLeft(binding.Hand, leftHanded);
@@ -149,11 +143,30 @@ public sealed class ControllerBindings
     internal void ApplyThrottleLayout(ThrottleBindingLayout layout)
     {
         var preset = ThrottleBindingProfiles.Get(layout);
-        Set(ControllerActionId.Brake, new(preset.Brake, ControllerHandRole.Throttle));
-        Set(ControllerActionId.Countermeasures, new(preset.Countermeasures, ControllerHandRole.Throttle));
-        Set(ControllerActionId.SelectTarget, new(layout == ThrottleBindingLayout.VtolStyle ? ControllerButton.StickClick : preset.Target,
-            layout == ThrottleBindingLayout.VtolStyle ? ControllerHandRole.Stick : ControllerHandRole.Throttle));
-        Set(ControllerActionId.NextCountermeasure, new(preset.NextCountermeasure, ControllerHandRole.Throttle));
+        var leftHanded = ModConfiguration.Instance.MotionControls.LeftHanded.Value;
+        var profile = EffectiveProfile;
+        var updates = new (ControllerActionId action, ControllerActionBinding binding)[]
+        {
+            (ControllerActionId.Brake, new(preset.Brake, ControllerHandRole.Throttle)),
+            (ControllerActionId.Countermeasures, new(preset.Countermeasures, ControllerHandRole.Throttle)),
+            (ControllerActionId.SelectTarget, new(layout == ThrottleBindingLayout.VtolStyle ? ControllerButton.StickClick : preset.Target,
+                layout == ThrottleBindingLayout.VtolStyle ? ControllerHandRole.Stick : ControllerHandRole.Throttle)),
+            (ControllerActionId.NextCountermeasure, new(preset.NextCountermeasure, ControllerHandRole.Throttle))
+        };
+        var bank = Active;
+        var before = bank.Capture();
+        foreach (var (action, binding) in updates)
+        {
+            var left = ResolveLeft(binding.Hand, leftHanded);
+            if (!IsBindingAvailable(profile, left, action, binding.Button))
+                continue;
+            foreach (var other in GetConflicts(action, binding, leftHanded))
+                bank.Set(other, new(ControllerButton.None, bank.Get(other).Hand));
+            bank.Set(action, binding);
+            if (action == ControllerActionId.SelectTarget && (binding.Hand == ControllerHandRole.Stick || binding.Hand == ControllerHandRole.Throttle))
+                bank.Values.SelectTargetOnStick.Value = binding.Hand == ControllerHandRole.Stick;
+        }
+        bank.RememberEdit(before, "Throttle layout");
         ControllerActions.Instance?.ResetButtons();
     }
     internal float ReadFlight(ControllerSample hand, bool left, ControllerButton button) => Read(hand, button);

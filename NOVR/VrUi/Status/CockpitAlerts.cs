@@ -46,6 +46,7 @@ internal sealed partial class CockpitAlerts : MonoBehaviour
     private HudGraphicVisibilityLease? _rankHide;
     private Image? _rankBackground;
     private MessageUI? _messages;
+    private Image? _messageBackground;
     private HudGraphicVisibilityLease? _messageBackgroundHide;
     private CockpitNotificationMirror? _feed, _mission, _reward, _rank;
     private readonly List<Signal> _signals = new();
@@ -98,7 +99,9 @@ internal sealed partial class CockpitAlerts : MonoBehaviour
 
     private void SetAircraft(Aircraft? aircraft)
     {
-        if (_aircraft == aircraft)
+        if (aircraft == null)
+            aircraft = null;
+        if (ReferenceEquals(_aircraft, aircraft))
             return;
         // MessageUI survives aircraft destruction and respawn. Keep its leases
         // and copies alive so a crash cannot reveal the old flat feed for a frame.
@@ -131,9 +134,13 @@ internal sealed partial class CockpitAlerts : MonoBehaviour
             ThreatItemNotchDirectionPatch.RestoreCompactIndicators();
         var playing = GameManager.gameState == GameState.SinglePlayer || GameManager.gameState == GameState.Multiplayer;
         var hud = SceneSingleton<FlightHud>.i;
-        if (!playing || !XRSettings.enabled || hud != _sessionHud)
+        if (hud == null)
+            hud = null;
+        if (!playing || !XRSettings.enabled || !ReferenceEquals(hud, _sessionHud))
             _hadCockpit = false;
         _sessionHud = hud;
+        if (!playing || !XRSettings.enabled)
+            ReleaseSources();
         var lostCockpit = LostCockpit(_aircraft);
         if (playing && XRSettings.enabled && !lostCockpit && CameraStateManager.cameraMode == CameraMode.cockpit)
             _hadCockpit = true;
@@ -225,7 +232,7 @@ internal sealed partial class CockpitAlerts : MonoBehaviour
 
     internal static bool LostCockpit(Aircraft? aircraft)
     {
-        if (aircraft == null || aircraft.disabled || aircraft.HasEjected() || aircraft.cockpit == null || aircraft.cockpit.IsDetached())
+        if (aircraft == null || aircraft.disabled || aircraft.HasEjected() || aircraft.cockpit == null || aircraft.cockpit.IsDetached() || aircraft.pilots == null)
             return true;
         foreach (var pilot in aircraft.pilots)
             if (pilot != null && !pilot.dead && !pilot.ejected)
@@ -242,47 +249,64 @@ internal sealed partial class CockpitAlerts : MonoBehaviour
     {
         var flightHud = SceneSingleton<FlightHud>.i;
         var list = flightHud != null ? flightHud.GetComponentInChildren<ThreatList>(true) : null;
-        if (_list != list)
+        if (list == null)
+            list = null;
+        if (!ReferenceEquals(_list, list))
         {
             _listHide?.Release();
             _list = list;
             _listHide = list != null ? new HudCanvasGroupLease(list.gameObject) : null;
         }
         var messages = SceneSingleton<MessageUI>.i;
-        if (_messages != messages)
+        if (messages == null)
+            messages = null;
+        _messages = messages;
+        var messageBackground = messages != null ? BackgroundOf(messages) : null;
+        if (messageBackground == null)
+            messageBackground = null;
+        if (!ReferenceEquals(_messageBackground, messageBackground))
         {
             _messageBackgroundHide?.Release();
-            _messages = messages;
-            var messageBackground = messages != null ? BackgroundOf(messages) : null;
+            _messageBackground = messageBackground;
             _messageBackgroundHide = messageBackground != null ? new HudGraphicVisibilityLease(messageBackground) : null;
         }
         var source = messages != null ? FeedOf(messages) : null;
-        if (_feed?.Source != source)
+        if (source == null)
+            source = null;
+        if (!ReferenceEquals(_feed?.Source, source))
         {
             _feed?.Release();
             _feed = source == null ? null : new CockpitNotificationMirror(source, _feedRoot!, new Vector2(0, 53), new Vector2(480, 96), CockpitTextPresentation.FeedFontSize, true);
         }
         var mission = messages != null ? MissionOf(messages) : null;
-        if (_mission?.Source != mission)
+        if (mission == null)
+            mission = null;
+        if (!ReferenceEquals(_mission?.Source, mission))
         {
             _mission?.Release();
             _mission = mission == null ? null : new CockpitNotificationMirror(mission, _feedRoot!, new Vector2(0, -54), new Vector2(480, 84), 22);
         }
         var kills = SceneSingleton<KillDisplay>.i;
         var reward = kills != null ? RewardOf(kills) : null;
-        if (_reward?.Source != reward)
+        if (reward == null)
+            reward = null;
+        if (!ReferenceEquals(_reward?.Source, reward))
         {
             _reward?.Release();
             _reward = reward == null ? null : new CockpitNotificationMirror(reward, _feedRoot!, new Vector2(0, 126), new Vector2(480, 48), 24);
         }
         var rank = kills != null ? RankOf(kills) : null;
-        if (_rank?.Source != rank)
+        if (rank == null)
+            rank = null;
+        if (!ReferenceEquals(_rank?.Source, rank))
         {
             _rank?.Release();
             _rank = rank == null ? null : new CockpitNotificationMirror(rank, _feedRoot!, new Vector2(0, -126), new Vector2(480, 48), 22);
         }
         var background = kills != null ? RankBackground(kills) : null;
-        if (_rankBackground != background)
+        if (background == null)
+            background = null;
+        if (!ReferenceEquals(_rankBackground, background))
         {
             _rankHide?.Release();
             _rankBackground = background;
@@ -297,10 +321,11 @@ internal sealed partial class CockpitAlerts : MonoBehaviour
         if (!_active || _root == null || _aircraft == null || _aircraft.cockpitViewPoint == null)
             return;
         var gameCamera = APIBus.MainCamera;
-        if (gameCamera == null || NOUIManager.I == null)
+        var hudCamera = APIBus.CockpitHudCamera;
+        if (gameCamera == null || hudCamera == null || NOUIManager.I == null)
             return;
         var gameRoot = gameCamera.transform.parent;
-        var uiRoot = APIBus.CockpitHudCamera.transform.parent;
+        var uiRoot = hudCamera.transform.parent;
         if (gameRoot == null || uiRoot == null)
             return;
         var ewOwned = AttachWidget("ew", _root.transform, new Vector2(260, 260));
@@ -499,8 +524,10 @@ internal sealed partial class CockpitAlerts : MonoBehaviour
         _listHide = null;
         _rankHide = null;
         _rankBackground = null;
+        _messageBackground = null;
         _messageBackgroundHide = null;
         _messages = null;
+        _nextFind = 0;
     }
     private void OnDisable()
     {

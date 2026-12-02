@@ -22,18 +22,19 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     private bool _isInstalledMode;
     private bool _removeBepInExOnFinish;
     private bool _showUninstallFinish;
+    private string? _uninstalledGameDir;
     private Func<Task<string?>>? _browseForFolderAsync;
     private Func<Task<string?>>? _browseForPackageAsync;
 
     public MainWindowViewModel()
     {
-        PrimaryActionCommand = new AsyncCommand(PrimaryActionAsync, () => !IsBusy);
-        RepairUpdateCommand = new AsyncCommand(RepairUpdateAsync, () => !IsBusy && GameInfo?.IsValid == true);
-        UninstallCommand = new AsyncCommand(UninstallAsync, () => !IsBusy && GameInfo?.IsValid == true);
-        FinishUninstallCommand = new AsyncCommand(FinishUninstallAsync, () => !IsBusy && GameInfo?.IsValid == true);
-        RescanCommand = new AsyncCommand(ScanAsync, () => !IsBusy);
-        BrowseCommand = new AsyncCommand(BrowseAsync, () => !IsBusy);
-        InstallPackageCommand = new AsyncCommand(InstallPackageAsync, () => !IsBusy && GameInfo?.IsValid == true);
+        PrimaryActionCommand = new AsyncCommand(PrimaryActionAsync, () => !IsBusy, OnCommandError);
+        RepairUpdateCommand = new AsyncCommand(RepairUpdateAsync, () => !IsBusy && GameInfo?.IsValid == true, OnCommandError);
+        UninstallCommand = new AsyncCommand(UninstallAsync, () => !IsBusy && GameInfo?.IsValid == true, OnCommandError);
+        FinishUninstallCommand = new AsyncCommand(FinishUninstallAsync, () => !IsBusy && ShowUninstallFinish && GameInfo?.IsValid == true, OnCommandError);
+        RescanCommand = new AsyncCommand(ScanAsync, () => !IsBusy, OnCommandError);
+        BrowseCommand = new AsyncCommand(BrowseAsync, () => !IsBusy, OnCommandError);
+        InstallPackageCommand = new AsyncCommand(InstallPackageAsync, () => !IsBusy && GameInfo?.IsValid == true, OnCommandError);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -45,7 +46,11 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         {
             if (SetField(ref _gamePath, value))
             {
-                _gameInfo = string.IsNullOrWhiteSpace(value) ? null : _gameLocator.Inspect(value);
+                _uninstalledGameDir = null;
+                RemoveBepInExOnFinish = false;
+                SetField(ref _showUninstallFinish, false, nameof(ShowUninstallFinish));
+                _gameInfo = string.IsNullOrWhiteSpace(value) ? null : InspectSafe(value);
+                OnPropertyChanged(nameof(GameInfo));
                 RefreshMode();
             }
         }
@@ -87,7 +92,13 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public bool IsInstalledMode
     {
         get => _isInstalledMode;
-        private set => SetField(ref _isInstalledMode, value);
+        private set
+        {
+            if (SetField(ref _isInstalledMode, value))
+            {
+                OnPropertyChanged(nameof(IsInstallMode));
+            }
+        }
     }
 
     public bool IsInstallMode => !IsInstalledMode && !ShowUninstallFinish;
@@ -99,7 +110,12 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         {
             if (SetField(ref _showUninstallFinish, value))
             {
-                OnPropertyChanged(nameof(IsInstallMode));
+                if (!value)
+                {
+                    _uninstalledGameDir = null;
+                    RemoveBepInExOnFinish = false;
+                }
+                RefreshMode();
             }
         }
     }
@@ -115,9 +131,13 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         get => _gameInfo;
         private set
         {
-            if (SetField(ref _gameInfo, value))
+            var changed = SetField(ref _gameInfo, value);
+            if (value is not null && SetField(ref _gamePath, value.GameDir, nameof(GamePath)))
             {
-                GamePath = value?.GameDir ?? GamePath;
+                changed = true;
+            }
+            if (changed)
+            {
                 RefreshMode();
             }
         }
@@ -161,12 +181,13 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     // Opening the installer must work offline and leave the local-package button immediately available.
     public Task InitializeAsync() => ScanAsync();
 
+    internal void ReportError(Exception ex) => OnCommandError(ex);
+
     private Task ScanAsync()
     {
         return RunBusyAsync(() =>
         {
-            ShowUninstallFinish = false;
-            RemoveBepInExOnFinish = false;
+            ClearUninstallFinishState();
             Status = "Searching for Nuclear Option...";
             var found = _gameLocator.FindGame();
             if (found is null)
@@ -181,11 +202,14 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             {
                 GameInfo = found;
                 Status = found.ModState == InstallState.FullyInstalled
-                    ? $"NOVR installed version: {found.Version}"
+                    ? (found.Version is { } installedVersion
+                        ? $"NOVR installed version: {installedVersion}"
+                        : "NOVR installed (unknown version).")
                     : "Nuclear Option found.";
                 Details = BuildDetails(found);
             }
 
+            RefreshMode();
             return Task.CompletedTask;
         });
     }
@@ -203,6 +227,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             var path = await _browseForFolderAsync();
             if (!string.IsNullOrWhiteSpace(path))
             {
+                ClearUninstallFinishState();
                 GamePath = path;
                 Status = "Selected game folder.";
                 Details = BuildDetails(GameInfo);
@@ -256,36 +281,41 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     // The caller owns RunBusyAsync for the complete picker/download/install flow.
     private async Task InstallOrUpdateCoreAsync(GameInstallInfo info, InstallType installType, string? localPackage = null)
     {
-        var progress = new Progress<string>(message => Status = message);
+        ClearUninstallFinishState();
         var tempDir = Path.Combine(Path.GetTempPath(), "novr-installer-" + Guid.NewGuid().ToString("N"));
 
         try
         {
-            // One operation owns all downloaded files. Opening the installer
-            // stays offline; a retry checks the release channel again.
-            var package = localPackage ?? await _releaseClient.DownloadLatestNovrReleaseAsync(tempDir, progress, CancellationToken.None);
-            var version = localPackage is null ? _releaseClient.FoundNOVRRelease : NovrPackage.ReadVersion(package);
-            NovrPackage.Validate(package, version.ToString());
-            if (info.ModState == InstallState.FullyInstalled && info.Version > version)
-                throw new InvalidOperationException($"Installed NOVR {info.Version} is newer than {version}. Choose a matching or newer NOVR package; your installed files have not been changed.");
-
-            if (!info.HasBepInEx)
+            string protonMessage;
+            using (var progress = CreateProgress())
             {
-                var bepInExZip = await _releaseClient.DownloadLatestBepInEx5Async(tempDir, progress, CancellationToken.None);
-                await _installer.InstallBepInExAsync(info, bepInExZip, progress, CancellationToken.None);
-                info = _gameLocator.Inspect(info.GameDir);
+                // One operation owns all downloaded files. Opening the installer
+                // stays offline; a retry checks the release channel again.
+                var package = localPackage ?? await _releaseClient.DownloadLatestNovrReleaseAsync(tempDir, progress, CancellationToken.None);
+                var version = localPackage is null ? _releaseClient.FoundNOVRRelease : NovrPackage.ReadVersion(package);
+                NovrPackage.Validate(package, version.ToString());
+                if (info.ModState == InstallState.FullyInstalled && info.Version is { } installedVersion && installedVersion > version)
+                    throw new InvalidOperationException($"Installed NOVR {installedVersion} is newer than {version}. Choose a matching or newer NOVR package; your installed files have not been changed.");
+
+                if (!info.HasBepInEx)
+                {
+                    var bepInExZip = await _releaseClient.DownloadLatestBepInEx5Async(tempDir, progress, CancellationToken.None);
+                    await _installer.InstallBepInExAsync(info, bepInExZip, progress, CancellationToken.None);
+                    info = _gameLocator.Inspect(info.GameDir);
+                }
+
+                await _installer.InstallOrUpdateNovrAsync(
+                    info,
+                    package,
+                    version.ToString(),
+                    progress,
+                    CancellationToken.None);
+
+                protonMessage = await _protonPrefixService.TryConfigureWinHttpOverrideAsync(info, progress, CancellationToken.None);
             }
 
-            await _installer.InstallOrUpdateNovrAsync(
-                info,
-                package,
-                version.ToString(),
-                progress,
-                CancellationToken.None);
-
-            var protonMessage = await _protonPrefixService.TryConfigureWinHttpOverrideAsync(info, progress, CancellationToken.None);
-
             GameInfo = _gameLocator.Inspect(info.GameDir);
+            RefreshMode();
             Status = $"{installType} complete.";
             Details = BuildDetails(GameInfo) + Environment.NewLine + protonMessage;
         }
@@ -295,44 +325,59 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    private async Task UninstallAsync()
+    private Task UninstallAsync()
     {
-        var info = ValidateSelectedGame();
-        if (info is null)
+        return RunBusyAsync(async () =>
         {
-            return;
-        }
+            var info = ValidateSelectedGame();
+            if (info is null)
+            {
+                return;
+            }
 
-        await RunBusyAsync(async () =>
-        {
-            var progress = new Progress<string>(message => Status = message);
-            await _installer.UninstallNovrAsync(info, progress, CancellationToken.None);
+            using (var progress = CreateProgress())
+            {
+                await _installer.UninstallNovrAsync(info, progress, CancellationToken.None);
+            }
+
             GameInfo = _gameLocator.Inspect(info.GameDir);
+            _uninstalledGameDir = info.GameDir;
+            RemoveBepInExOnFinish = false;
             ShowUninstallFinish = true;
-            IsInstalledMode = false;
+            RefreshMode();
             Status = "NOVR was uninstalled.";
             Details = "Optionally remove BepInEx, then click Finish to return to the install screen.";
         });
     }
 
-    private async Task FinishUninstallAsync()
+    private Task FinishUninstallAsync()
     {
-        var info = ValidateSelectedGame();
-        if (info is null)
+        return RunBusyAsync(async () =>
         {
-            return;
-        }
+            var info = ValidateSelectedGame();
+            if (info is null)
+            {
+                return;
+            }
 
-        await RunBusyAsync(async () =>
-        {
+            if (!ShowUninstallFinish ||
+                _uninstalledGameDir is null ||
+                !string.Equals(info.GameDir, _uninstalledGameDir, StringComparison.OrdinalIgnoreCase))
+            {
+                ClearUninstallFinishState();
+                RefreshMode();
+                return;
+            }
+
             if (RemoveBepInExOnFinish)
             {
-                var progress = new Progress<string>(message => Status = message);
+                using var progress = CreateProgress();
                 await _installer.UninstallBepInExAsync(info, progress, CancellationToken.None);
             }
 
-            ShowUninstallFinish = false;
+            ClearUninstallFinishState();
             GameInfo = _gameLocator.Inspect(info.GameDir);
+            RefreshMode();
             Status = "Ready to install.";
             Details = BuildDetails(GameInfo);
         });
@@ -366,7 +411,9 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     {
         if (ShowUninstallFinish)
         {
+            IsInstalledMode = false;
             OnPropertyChanged(nameof(IsInstallMode));
+            RaiseCommandStates();
             return;
         }
 
@@ -375,6 +422,33 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsInstallMode));
         RaiseCommandStates();
     }
+
+    private void ClearUninstallFinishState()
+    {
+        _uninstalledGameDir = null;
+        RemoveBepInExOnFinish = false;
+        ShowUninstallFinish = false;
+    }
+
+    private GameInstallInfo InspectSafe(string path)
+    {
+        try
+        {
+            return _gameLocator.Inspect(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return new GameInstallInfo(path, false, false, InstallState.Unknown, ex.Message);
+        }
+    }
+
+    private void OnCommandError(Exception ex)
+    {
+        Status = "Operation failed.";
+        Details = ex.Message;
+    }
+
+    private ScopedProgress CreateProgress() => new(message => Status = message);
 
     private static string BuildDetails(GameInstallInfo? info)
     {
@@ -442,9 +516,63 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     private static void TryDeleteDirectory(string path)
     {
-        if (Directory.Exists(path))
+        if (!Directory.Exists(path))
+        {
+            return;
+        }
+
+        try
         {
             Directory.Delete(path, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private sealed class ScopedProgress : IProgress<string>, IDisposable
+    {
+        private readonly Action<string> _onReport;
+        private readonly SynchronizationContext? _syncContext;
+        private readonly int _ownerThreadId;
+        private int _closed;
+
+        public ScopedProgress(Action<string> onReport)
+        {
+            _onReport = onReport;
+            _syncContext = SynchronizationContext.Current;
+            _ownerThreadId = Environment.CurrentManagedThreadId;
+        }
+
+        public void Report(string value)
+        {
+            if (Volatile.Read(ref _closed) != 0)
+            {
+                return;
+            }
+
+            if (_syncContext is null || Environment.CurrentManagedThreadId == _ownerThreadId)
+            {
+                _onReport(value);
+                return;
+            }
+
+            _syncContext.Post(static state =>
+            {
+                var (self, message) = ((ScopedProgress, string))state!;
+                if (Volatile.Read(ref self._closed) == 0)
+                {
+                    self._onReport(message);
+                }
+            }, (this, value));
+        }
+
+        public void Dispose()
+        {
+            Volatile.Write(ref _closed, 1);
         }
     }
 }

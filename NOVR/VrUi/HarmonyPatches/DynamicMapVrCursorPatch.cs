@@ -1,6 +1,7 @@
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.XR;
 using System;
 using System.Collections.Generic;
 
@@ -10,6 +11,9 @@ namespace NOVR.VrUi.HarmonyPatches;
 // and waypoint line/marker formatting to work with the 3D VR laser pointer in cockpit space.
 internal static class DynamicMapVrCursorPatch
 {
+    private static readonly List<RaycastResult> RaycastResults = new();
+    private static readonly List<global::MapIcon> IconSearchBuffer = new();
+
     // Checks if a map icon is valid, active, and eligible for selection.
     private static bool IsSelectableMapIcon(global::MapIcon? mapIcon)
     {
@@ -26,14 +30,38 @@ internal static class DynamicMapVrCursorPatch
             if (unitMapIcon.unit == null)
                 return false;
 
-            if (global::SceneSingleton<global::TargetListSelector>.i != null &&
-                global::SceneSingleton<global::TargetListSelector>.i.CheckExclusions(unitMapIcon.unit))
+            var selector = global::SceneSingleton<global::TargetListSelector>.i;
+            if (selector != null && selector.CheckExclusions(unitMapIcon.unit))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private static void ConsiderIcon(
+        global::MapIcon? icon,
+        Camera camera,
+        Vector2 cursorScreenPoint,
+        ref global::MapIcon? closestIcon,
+        ref float closestSqrDistance)
+    {
+        if (!IsSelectableMapIcon(icon))
+            return;
+
+        var iconScreenPoint = camera.WorldToScreenPoint(icon!.transform.position);
+        if (iconScreenPoint.z <= 0f)
+            return;
+
+        var dx = iconScreenPoint.x - cursorScreenPoint.x;
+        var dy = iconScreenPoint.y - cursorScreenPoint.y;
+        var sqrDistance = dx * dx + dy * dy;
+        if (sqrDistance < closestSqrDistance)
+        {
+            closestSqrDistance = sqrDistance;
+            closestIcon = icon;
+        }
     }
 
     // Patches map item selection to use VR cursor positions and camera space raycasting.
@@ -54,7 +82,10 @@ internal static class DynamicMapVrCursorPatch
 
                 // Calculate screen point exactly in the VR camera's screen/viewport space
                 // to match the coordinate system of iconWorldPositions projected via the same camera.
-                var cursorScreenPoint = (Vector2)camera.WorldToScreenPoint(cursor.CursorPosition);
+                var cursorScreenPoint3 = camera.WorldToScreenPoint(cursor.CursorPosition);
+                if (cursorScreenPoint3.z <= 0f)
+                    return false;
+                var cursorScreenPoint = (Vector2)cursorScreenPoint3;
 
                 // 1. Try EventSystem raycast first (exact hit test)
                 var eventSystem = EventSystem.current;
@@ -64,38 +95,51 @@ internal static class DynamicMapVrCursorPatch
                     {
                         position = cursorScreenPoint
                     };
-                    var results = new List<RaycastResult>();
-                    eventSystem.RaycastAll(pointerEventData, results);
-                    foreach (var result in results)
+                    RaycastResults.Clear();
+                    eventSystem.RaycastAll(pointerEventData, RaycastResults);
+                    for (var i = 0; i < RaycastResults.Count; i++)
                     {
-                        var icon = result.gameObject.GetComponentInParent<global::MapIcon>();
+                        var hitObject = RaycastResults[i].gameObject;
+                        if (hitObject == null)
+                            continue;
+                        var icon = hitObject.GetComponentInParent<global::MapIcon>();
                         if (IsSelectableMapIcon(icon))
                         {
+                            RaycastResults.Clear();
                             icon.ClickIcon(global::MapIcon.ClickSource.Mouse);
                             return false;
                         }
                     }
+                    RaycastResults.Clear();
                 }
 
                 // 2. Fallback: Find closest selectable map icon in screen space
-                var icons = UnityEngine.Object.FindObjectsOfType<global::MapIcon>();
                 global::MapIcon? closestIcon = null;
                 float closestSqrDistance = float.MaxValue;
 
-                foreach (var icon in icons)
+                var searched = false;
+                if (__instance.mapIcons != null)
                 {
-                    if (!IsSelectableMapIcon(icon))
-                        continue;
+                    searched = true;
+                    foreach (var icon in __instance.mapIcons)
+                        ConsiderIcon(icon, camera, cursorScreenPoint, ref closestIcon, ref closestSqrDistance);
+                }
 
-                    Vector3 iconWorldPosition = icon.transform.position;
-                    Vector2 iconScreenPoint = camera.WorldToScreenPoint(iconWorldPosition);
+                if (__instance.iconLayer != null)
+                {
+                    searched = true;
+                    IconSearchBuffer.Clear();
+                    __instance.iconLayer.transform.GetComponentsInChildren(false, IconSearchBuffer);
+                    for (var i = 0; i < IconSearchBuffer.Count; i++)
+                        ConsiderIcon(IconSearchBuffer[i], camera, cursorScreenPoint, ref closestIcon, ref closestSqrDistance);
+                    IconSearchBuffer.Clear();
+                }
 
-                    float sqrDistance = (iconScreenPoint - cursorScreenPoint).sqrMagnitude;
-                    if (sqrDistance < closestSqrDistance)
-                    {
-                        closestSqrDistance = sqrDistance;
-                        closestIcon = icon;
-                    }
+                if (!searched)
+                {
+                    var icons = UnityEngine.Object.FindObjectsOfType<global::MapIcon>();
+                    for (var i = 0; i < icons.Length; i++)
+                        ConsiderIcon(icons[i], camera, cursorScreenPoint, ref closestIcon, ref closestSqrDistance);
                 }
 
                 if (closestIcon != null && closestSqrDistance <= 10000f)
@@ -121,7 +165,7 @@ internal static class DynamicMapVrCursorPatch
             if (cursor != null && cursor.IsActive)
             {
                 var camera = APIBus.CockpitHudCamera;
-                if (camera == null)
+                if (camera == null || __instance.mapBackground == null)
                     return true;
 
                 var screenPoint = cursor.GetScreenPoint();
@@ -148,11 +192,14 @@ internal static class DynamicMapVrCursorPatch
             if (cursor != null && cursor.IsActive)
             {
                 var camera = APIBus.CockpitHudCamera;
-                if (camera == null)
+                if (camera == null || __instance.mapImage == null)
+                    return true;
+
+                var mapImageRect = __instance.mapImage.GetComponent<RectTransform>();
+                if (mapImageRect == null)
                     return true;
 
                 var screenPoint = cursor.GetScreenPoint();
-                var mapImageRect = __instance.mapImage.GetComponent<RectTransform>();
 
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(
                     mapImageRect,
@@ -179,18 +226,26 @@ internal static class DynamicMapVrCursorPatch
         [HarmonyPrefix]
         private static void Prefix(ref Vector3 __0)
         {
+            if (!XRSettings.enabled)
+                return;
+
             var cursor = VrUiCursor.I;
             var dynamicMap = SceneSingleton<global::DynamicMap>.i;
             var camera = APIBus.CockpitHudCamera;
 
-            if (cursor != null && dynamicMap != null && camera != null)
-            {
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                    dynamicMap.mapImage.GetComponent<RectTransform>(),
+            if (cursor == null || !cursor.IsActive || dynamicMap == null || dynamicMap.mapImage == null || camera == null)
+                return;
+
+            var mapImageRect = dynamicMap.mapImage.GetComponent<RectTransform>();
+            if (mapImageRect == null)
+                return;
+
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                    mapImageRect,
                     cursor.GetScreenPoint(),
                     camera,
-                    out var localPoint
-                );
+                    out var localPoint))
+            {
                 __0 = dynamicMap.mapImage.transform.TransformPoint(new Vector3(localPoint.x, localPoint.y, 0f));
             }
         }
@@ -238,27 +293,31 @@ internal static class DynamicMapVrCursorPatch
             ref GameObject ___marker,
             ref GameObject ___vector)
         {
-            if (VrUiCursor.I != null)
-            {
-                var dynamicMap = SceneSingleton<global::DynamicMap>.i;
-                if (dynamicMap == null)
-                    return true;
+            if (!XRSettings.enabled)
+                return true;
 
-                // Flatten waypoint position on the map's iconLayer local plane (Z = 0)
-                var iconLayer = dynamicMap.iconLayer.transform;
-                Vector3 localWaypoint = iconLayer.InverseTransformPoint(___waypointPosition);
-                localWaypoint.z = 0f;
-                Vector3 flatWaypointPosition = iconLayer.TransformPoint(localWaypoint);
+            var dynamicMap = SceneSingleton<global::DynamicMap>.i;
+            if (dynamicMap == null || dynamicMap.iconLayer == null || dynamicMap.mapImage == null ||
+                ___marker == null || ___vector == null)
+                return true;
 
-                ___waypointPosition = flatWaypointPosition;
-                ___marker.transform.position = flatWaypointPosition;
-                ___vector.transform.position = flatWaypointPosition;
+            var mapScaleX = dynamicMap.mapImage.transform.localScale.x;
+            if (Mathf.Abs(mapScaleX) <= Mathf.Epsilon)
+                return true;
 
-                float scale = 1f / dynamicMap.mapImage.transform.localScale.x;
-                AlignWaypoint(___marker, ___vector, ref ___previousWaypoint, scale, updateRotation: true);
-                return false;
-            }
-            return true;
+            // Flatten waypoint position on the map's iconLayer local plane (Z = 0)
+            var iconLayer = dynamicMap.iconLayer.transform;
+            Vector3 localWaypoint = iconLayer.InverseTransformPoint(___waypointPosition);
+            localWaypoint.z = 0f;
+            Vector3 flatWaypointPosition = iconLayer.TransformPoint(localWaypoint);
+
+            ___waypointPosition = flatWaypointPosition;
+            ___marker.transform.position = flatWaypointPosition;
+            ___vector.transform.position = flatWaypointPosition;
+
+            float scale = 1f / mapScaleX;
+            AlignWaypoint(___marker, ___vector, ref ___previousWaypoint, scale, updateRotation: true);
+            return false;
         }
     }
 
@@ -275,17 +334,20 @@ internal static class DynamicMapVrCursorPatch
             ref GameObject ___marker,
             ref GameObject ___vector)
         {
-            if (VrUiCursor.I != null)
-            {
-                var dynamicMap = SceneSingleton<global::DynamicMap>.i;
-                if (dynamicMap == null || ___marker == null || ___vector == null)
-                    return true;
+            if (!XRSettings.enabled)
+                return true;
 
-                float scale = 1f / dynamicMap.mapImage.transform.localScale.x;
-                AlignWaypoint(___marker, ___vector, ref ___previousWaypoint, scale, updateRotation: false);
-                return false;
-            }
-            return true;
+            var dynamicMap = SceneSingleton<global::DynamicMap>.i;
+            if (dynamicMap == null || dynamicMap.mapImage == null || ___marker == null || ___vector == null)
+                return true;
+
+            var mapScaleX = dynamicMap.mapImage.transform.localScale.x;
+            if (Mathf.Abs(mapScaleX) <= Mathf.Epsilon)
+                return true;
+
+            float scale = 1f / mapScaleX;
+            AlignWaypoint(___marker, ___vector, ref ___previousWaypoint, scale, updateRotation: false);
+            return false;
         }
     }
 }

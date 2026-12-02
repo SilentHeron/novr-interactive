@@ -565,6 +565,8 @@ internal static class ActionChecks
         Step(true, 0, 10.75f); // exactly representable, so the limits can be tested at equality
         check(timer.Tapped(.75f, 0) && !timer.Tapped(.76f, 0) && timer.Tapped(0, .75f) && !timer.Tapped(0, .74f) && !timer.Tapped(float.NaN, 0),
             "tap limits are inclusive and a NaN minimum never taps");
+        check(timer.Tapped(.5f, .25f) && !timer.Tapped(.5f, .24f) && !timer.Tapped(.76f, .25f) && !timer.Tapped(0, float.NaN),
+            "expireIn measures window duration after minimum (minimum + expireIn) and rejects NaN");
         Step(true, 1, 5f);
         Step(true, 1, 4f);
         Step(true, 0, 3f);

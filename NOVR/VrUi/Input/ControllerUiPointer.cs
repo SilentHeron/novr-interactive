@@ -14,6 +14,7 @@ internal sealed class ControllerUiPointer
     private ControllerButtonGate Trigger => _hands.Trigger;
     private PointerEventData? _event;
     private EventSystem? _system;
+    private GameObject? _lastPress;
     private Transform? _dragSurface;
     private Camera? _dragCamera;
     private Vector3 _dragPointLocal;
@@ -233,11 +234,15 @@ internal sealed class ControllerUiPointer
         var selected = ExecuteEvents.GetEventHandler<ISelectHandler>(target);
         if (_system!.currentSelectedGameObject != selected)
             _system.SetSelectedGameObject(null, data);
-        data.pointerPress = ExecuteEvents.ExecuteHierarchy(target, data, ExecuteEvents.pointerDownHandler) ??
-                            ExecuteEvents.GetEventHandler<IPointerClickHandler>(target);
+        var pressed = ExecuteEvents.ExecuteHierarchy(target, data, ExecuteEvents.pointerDownHandler) ??
+                      ExecuteEvents.GetEventHandler<IPointerClickHandler>(target);
+        var now = Time.unscaledTime;
+        // Track the previous press before assigning data.pointerPress: Unity's
+        // setter overwrites data.lastPress with the old pointerPress (null).
+        data.clickCount = pressed != null && _lastPress == pressed && now - data.clickTime < 0.3f ? data.clickCount + 1 : 1;
+        data.clickTime = now;
+        data.pointerPress = pressed;
         data.rawPointerPress = target;
-        data.clickCount = data.lastPress == data.pointerPress && Time.unscaledTime - data.clickTime < 0.3f ? data.clickCount + 1 : 1;
-        data.clickTime = Time.unscaledTime;
         data.pointerDrag = ExecuteEvents.GetEventHandler<IDragHandler>(target);
         if (data.pointerDrag != null)
             ExecuteEvents.Execute(data.pointerDrag, data, ExecuteEvents.initializePotentialDrag);
@@ -293,6 +298,7 @@ internal sealed class ControllerUiPointer
             ExecuteEvents.Execute(data.pointerDrag, data, ExecuteEvents.endDragHandler);
         if (data.pointerPress != null)
             data.pointerPress.GetComponent<FeedbackPreviewButton>()?.Cancel();
+        _lastPress = cancel ? null : data.pointerPress;
         data.eligibleForClick = data.dragging = false;
         data.pointerPress = data.rawPointerPress = data.pointerDrag = null;
         _dragSurface = null;

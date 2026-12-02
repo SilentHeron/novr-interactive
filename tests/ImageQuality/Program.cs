@@ -46,6 +46,13 @@ volume.Instance = instance;
 resting.Tick(true);
 Near(shipped.intensity.value, .4f, "The shared profile gets its shipped value back once the volume stops using it");
 Check(live.intensity.value == 0, "The instance starts from no darkening");
+resting.Tick(false);
+Near(live.intensity.value, .4f, "Disabling right after instantiation restores the shipped resting value rather than zero");
+Check(typeof(RestingVignette).GetField("_profile", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(resting) is null &&
+      typeof(RestingVignette).GetField("_found", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(resting) is null,
+    "Restore clears cached profile and vignette references");
+resting.Tick(true);
+Check(live.intensity.value == 0, "Re-enabling removes the resting vignette again");
 live.intensity.value = .4f;
 resting.Tick(true);
 Check(live.intensity.value == 0, "The game's per-step rewrite of the resting value is removed again");
@@ -221,6 +228,7 @@ Sprite Terrain(string name, int width, int height, GraphicsFormat format = Graph
 }
 var camera = new Camera();
 APIBus.MainCamera = camera;
+APIBus.CockpitHudCamera = camera;
 var widget = new Transform { position = new(0, 0, 2) };
 Image Map(Sprite sprite)
 {
@@ -360,9 +368,11 @@ empty.sprite = Terrain("late", 4096, 4096);
 empty.rectTransform.rect = new(0, 0, 900, 900);
 empty.rectTransform.Scale = .0005f;
 APIBus.MainCamera = null;
+APIBus.CockpitHudCamera = null;
 waiting.Update(true, 1);
 Check(!waiting.Overriding && Graphics.Calls.Count > 0, "Without a headset camera the copy exists but the game's image stays");
 APIBus.MainCamera = camera;
+APIBus.CockpitHudCamera = camera;
 SetDensity(empty, .2f);
 waiting.Update(true, 2);
 Check(waiting.Overriding, "It takes over once the camera can measure");

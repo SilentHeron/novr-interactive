@@ -35,6 +35,20 @@ public class VrTogglerManager
         return _toggler.IsVrEnabled;
     }
 
+    public bool TryDisable()
+    {
+        try
+        {
+            _toggler.SetVrEnabled(false);
+            return !_toggler.IsVrEnabled;
+        }
+        catch (System.Exception error)
+        {
+            LastFailure = error.Message;
+            return false;
+        }
+    }
+
     public void ToggleVr()
     {
         _toggler.SetVrEnabled(!_toggler.IsVrEnabled);

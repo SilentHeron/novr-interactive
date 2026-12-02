@@ -48,33 +48,58 @@ internal static class VrHudProjection
 
         internal bool TryProject(Vector3 worldPosition, out Vector3 hudPosition)
         {
+            if (!IsFinite(worldPosition))
+            {
+                hudPosition = Vector3.zero;
+                return false;
+            }
             var mainCameraLocal = _worldToMain.MultiplyPoint3x4(worldPosition);
-            if (mainCameraLocal.z <= 0.0f)
+            if (!IsFinite(mainCameraLocal) || mainCameraLocal.z <= 0.0f || mainCameraLocal.sqrMagnitude <= Mathf.Epsilon)
             {
                 hudPosition = Vector3.zero;
                 return false;
             }
             hudPosition = HudPosition + HudRotation * mainCameraLocal.normalized * HudDistance;
+            if (!IsFinite(hudPosition))
+            {
+                hudPosition = Vector3.zero;
+                return false;
+            }
             return true;
         }
 
         internal bool TryProjectDirection(Vector3 worldPosition, out Vector3 hudPosition)
         {
+            if (!IsFinite(worldPosition))
+            {
+                hudPosition = Vector3.zero;
+                return false;
+            }
             var mainCameraLocal = _worldToMain.MultiplyPoint3x4(worldPosition);
-            if (mainCameraLocal.sqrMagnitude <= Mathf.Epsilon)
+            if (!IsFinite(mainCameraLocal) || mainCameraLocal.sqrMagnitude <= Mathf.Epsilon)
             {
                 hudPosition = Vector3.zero;
                 return false;
             }
             hudPosition = HudPosition + HudRotation * mainCameraLocal.normalized * HudDistance;
+            if (!IsFinite(hudPosition))
+            {
+                hudPosition = Vector3.zero;
+                return false;
+            }
             return true;
         }
 
         internal bool PinToScreenEdge(Vector3 worldPosition, out Vector3 hudPosition, out float arrowAngle)
         {
             arrowAngle = 0.0f;
+            if (!IsFinite(worldPosition))
+            {
+                hudPosition = HudPosition + HudRotation * Vector3.forward * HudDistance;
+                return false;
+            }
             var directionToTarget = worldPosition - MainPosition;
-            if (directionToTarget.sqrMagnitude <= Mathf.Epsilon)
+            if (!IsFinite(directionToTarget) || directionToTarget.sqrMagnitude <= Mathf.Epsilon)
             {
                 hudPosition = HudPosition + HudRotation * Vector3.forward * HudDistance;
                 return false;
@@ -130,44 +155,39 @@ internal static class VrHudProjection
 
     public static void SetVerticalLine(Transform line, Vector3 start, Vector3 end, Camera cockpitHudCamera, float lengthOffset = 0.0f)
     {
+        if (line == null || cockpitHudCamera == null || !IsFinite(start) || !IsFinite(end) || !IsFinite(lengthOffset))
+            return;
+
         var lineVector = end - start;
-        if (lineVector.sqrMagnitude <= Mathf.Epsilon)
+        if (!IsFinite(lineVector) || lineVector.sqrMagnitude <= Mathf.Epsilon)
             return;
 
         var lineLength = Mathf.Max(0.0f, lineVector.magnitude * GetScreenHeightScale() + lengthOffset);
-        if (lineLength <= Mathf.Epsilon)
+        if (!IsFinite(lineLength) || lineLength <= Mathf.Epsilon)
             return;
 
         var lineMidpoint = Vector3.Lerp(start, end, 0.5f);
+        var lookDirection = lineMidpoint - cockpitHudCamera.transform.position;
+        if (!IsFinite(lookDirection) || lookDirection.sqrMagnitude <= Mathf.Epsilon ||
+            Vector3.Cross(lookDirection, lineVector).sqrMagnitude <= Mathf.Epsilon)
+            return;
+
         line.position = start;
-        line.rotation = Quaternion.LookRotation(lineMidpoint - cockpitHudCamera.transform.position, lineVector);
+        line.rotation = Quaternion.LookRotation(lookDirection, lineVector);
         line.localScale = Vector3.one + Vector3.up * lineLength;
-    }
-
-    public static void SetHorizontalLine(Transform line, Vector3 start, Vector3 end, Camera cockpitHudCamera, float lengthOffset = 0.0f)
-    {
-        var lineVector = end - start;
-        if (lineVector.sqrMagnitude <= Mathf.Epsilon)
-            return;
-
-        var lineLength = Mathf.Max(0.0f, lineVector.magnitude + lengthOffset);
-        if (lineLength <= Mathf.Epsilon)
-            return;
-
-        var lineMidpoint = Vector3.Lerp(start, end, 0.5f);
-        line.position = lineMidpoint;
-        line.rotation = Quaternion.LookRotation(lineMidpoint - cockpitHudCamera.transform.position, lineVector);
-        line.localScale = new Vector3(lineLength, 1.0f, 1.0f);
     }
 
     public static void SetHorizontalLocalLine(Transform line, Vector3 startLocal, Vector3 endLocal, float lengthOffset = 0.0f)
     {
+        if (line == null || !IsFinite(startLocal) || !IsFinite(endLocal) || !IsFinite(lengthOffset))
+            return;
+
         var lineVector = endLocal - startLocal;
-        if (lineVector.sqrMagnitude <= Mathf.Epsilon)
+        if (!IsFinite(lineVector) || lineVector.sqrMagnitude <= Mathf.Epsilon)
             return;
 
         var lineLength = Mathf.Max(0.0f, lineVector.magnitude * GetScreenHeightScale() + lengthOffset);
-        if (lineLength <= Mathf.Epsilon)
+        if (!IsFinite(lineLength) || lineLength <= Mathf.Epsilon)
             return;
 
         line.localPosition = Vector3.Lerp(startLocal, endLocal, 0.5f);
@@ -177,15 +197,31 @@ internal static class VrHudProjection
 
     public static Quaternion GetRotationAlongHudSegment(Vector3 start, Vector3 end, Camera cockpitHudCamera)
     {
+        if (cockpitHudCamera == null)
+            return Quaternion.identity;
+
+        if (!IsFinite(start) || !IsFinite(end))
+            return cockpitHudCamera.transform.rotation;
+
         var segment = end - start;
-        if (segment.sqrMagnitude <= Mathf.Epsilon)
+        if (!IsFinite(segment) || segment.sqrMagnitude <= Mathf.Epsilon)
             return cockpitHudCamera.transform.rotation;
 
         var midpoint = Vector3.Lerp(start, end, 0.5f);
-        return Quaternion.LookRotation(midpoint - cockpitHudCamera.transform.position, segment);
+        var lookDirection = midpoint - cockpitHudCamera.transform.position;
+        if (!IsFinite(lookDirection) || lookDirection.sqrMagnitude <= Mathf.Epsilon ||
+            Vector3.Cross(lookDirection, segment).sqrMagnitude <= Mathf.Epsilon)
+            return cockpitHudCamera.transform.rotation;
+
+        return Quaternion.LookRotation(lookDirection, segment);
     }
 
     public static float ReferencePixelsToHudDistance(float pixels) => pixels / GetScreenHeightScale();
+
+    private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+
+    private static bool IsFinite(Vector3 value) =>
+        IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
 
     private static float GetScreenHeightScale() => 1080.0f / Mathf.Max(1, Screen.height);
 

@@ -28,4 +28,8 @@ internal sealed class VrImageQuality : MonoBehaviour
         CockpitScreenFilter.Sync(false);
         _nextSync = 0;
     }
+
+    private void OnDestroy() => OnDisable();
+
+    private void OnApplicationQuit() => OnDisable();
 }

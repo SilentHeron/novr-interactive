@@ -24,7 +24,7 @@ internal static class InstallVersionChecks
             var captured = new GameLocator().Inspect(game.GameDir);
             check(captured.ModState == (initiallyInstalled ? InstallState.FullyInstalled : InstallState.NotInstalled),
                 "older request captures the initial installation state");
-            check(captured.ModState != InstallState.FullyInstalled || captured.Version <= new ReleaseVersion("0.4.8.10"),
+            check(captured.ModState != InstallState.FullyInstalled || (captured.Version is { } capturedVersion && capturedVersion <= new ReleaseVersion("0.4.8.10")),
                 "older request passes the same early no-downgrade condition as the view model");
 
             var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -117,11 +117,15 @@ internal static class InstallVersionChecks
         check(repair.Version == new ReleaseVersion("0.4.7"), "legacy installations without version metadata and legacy packages remain repairable");
         await installer.InstallOrUpdateNovrAsync(repair, legacyPackage, "0.4.7.0", quiet, default);
         check(File.ReadAllText(repair.VersionFile) == "0.4.7.0", "three- and four-part equivalent versions still allow repair");
-        File.WriteAllText(repair.VersionFile, "not-a-version");
-        await MustReject(() => installer.InstallOrUpdateNovrAsync(repair, oldPackage, "0.4.8.10", quiet, default), check,
-            "invalid version metadata on a complete install is not silently ignored", typeof(ArgumentException));
-        check(File.ReadAllText(repair.VersionFile) == "not-a-version", "metadata rejection preserves installed files");
-        AssertLocksReleased(repair, check);
+        foreach (var corrupt in new[] { "", "not-a-version" })
+        {
+            File.WriteAllText(repair.VersionFile, corrupt);
+            check(repair.Version is null, $"corrupt version metadata ({(corrupt.Length == 0 ? "empty" : corrupt)}) reports unknown version instead of throwing");
+            await installer.InstallOrUpdateNovrAsync(repair, oldPackage, "0.4.8.10", quiet, default);
+            check(repair.Version == new ReleaseVersion("0.4.8.10") && File.ReadAllText(repair.VersionFile) == "0.4.8.10",
+                $"corrupt version metadata ({(corrupt.Length == 0 ? "empty" : corrupt)}) allows repair and restores valid version metadata");
+            AssertLocksReleased(repair, check);
+        }
 
         foreach (var keepPlugin in new[] { true, false })
         {

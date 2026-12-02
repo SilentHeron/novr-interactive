@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -14,18 +15,26 @@ public class NativeMainMenuShell : MonoBehaviour
     private static readonly Color ExitButtonColor = new(0.62f, 0.12f, 0.14f, 0.96f);
     private const float PrimaryButtonStartY = 250f;
     private const float PrimaryButtonSpacingY = 68f;
+    private const float BackgroundScanIntervalSeconds = 0.5f;
 
+    private readonly List<RawImage> _rawImageBuffer = new();
+    private readonly List<Image> _imageBuffer = new();
     private NativeGameActionAdapter? _actions;
     private RectTransform? _rectTransform;
     private RectTransform? _containerTransform;
     private GameObject? _container;
     private GameObject? _sourceMainCanvas;
     private GameObject? _sourceBackgroundObject;
+    private Graphic? _cachedSourceBackground;
+    private RawImage? _targetBackgroundRawImage;
+    private Image? _targetBackgroundImage;
     private Font? _font;
     private Action? _openVrUiSettings;
     private int _sourceBackgroundGraphicId;
     private BackgroundGraphicKind _sourceBackgroundKind;
     private bool _loggedMissingBackground;
+    private bool _visible;
+    private float _nextBackgroundScanTime;
 
     public void Initialize(NativeGameActionAdapter actions, RectTransform rectTransform, Action openVrUiSettings)
     {
@@ -116,31 +125,51 @@ public class NativeMainMenuShell : MonoBehaviour
 
     public void SetOriginalMainCanvas(GameObject? sourceMainCanvas)
     {
-        if (_sourceMainCanvas == sourceMainCanvas)
+        if (sourceMainCanvas == null)
+            sourceMainCanvas = null;
+        if (ReferenceEquals(_sourceMainCanvas, sourceMainCanvas))
             return;
 
         _sourceMainCanvas = sourceMainCanvas;
+        _cachedSourceBackground = null;
+        _targetBackgroundRawImage = null;
+        _targetBackgroundImage = null;
         _sourceBackgroundGraphicId = 0;
         _sourceBackgroundKind = BackgroundGraphicKind.None;
         _loggedMissingBackground = false;
+        _nextBackgroundScanTime = 0f;
 
         if (_sourceBackgroundObject != null)
         {
             Destroy(_sourceBackgroundObject);
             _sourceBackgroundObject = null;
         }
+
+        if (_visible && _sourceMainCanvas != null)
+        {
+            SyncSourceBackground(forceScan: true);
+        }
     }
 
     public void SetVisible(bool visible)
     {
+        _visible = visible;
         if (visible)
         {
-            SyncSourceBackground();
+            SyncSourceBackground(forceScan: _cachedSourceBackground == null);
         }
 
         if (_containerTransform != null)
         {
             NativePanelTransition.SetVisible(_containerTransform, visible);
+        }
+    }
+
+    private void Update()
+    {
+        if (_visible && _containerTransform != null && _sourceMainCanvas != null)
+        {
+            SyncSourceBackground(forceScan: false);
         }
     }
 
@@ -154,12 +183,19 @@ public class NativeMainMenuShell : MonoBehaviour
         _openVrUiSettings?.Invoke();
     }
 
-    private void SyncSourceBackground()
+    private void SyncSourceBackground(bool forceScan)
     {
         if (_containerTransform == null || _sourceMainCanvas == null)
             return;
 
-        var source = FindBestSourceBackground(_sourceMainCanvas);
+        var cachedValid = IsUsableSourceBackground(_cachedSourceBackground);
+        if (forceScan || !cachedValid || Time.unscaledTime >= _nextBackgroundScanTime)
+        {
+            _nextBackgroundScanTime = Time.unscaledTime + BackgroundScanIntervalSeconds;
+            _cachedSourceBackground = FindBestSourceBackground(_sourceMainCanvas);
+        }
+
+        var source = _cachedSourceBackground;
         if (source == null)
         {
             if (!_loggedMissingBackground)
@@ -189,6 +225,17 @@ public class NativeMainMenuShell : MonoBehaviour
         CopySourceBackground(source);
     }
 
+    private static bool IsUsableSourceBackground(Graphic? graphic)
+    {
+        if (graphic == null || !graphic.enabled || !graphic.gameObject.activeInHierarchy || graphic.color.a <= 0.01f)
+            return false;
+        if (graphic is RawImage rawImage)
+            return rawImage.texture != null;
+        if (graphic is Image image)
+            return image.sprite != null;
+        return false;
+    }
+
     private GameObject CreateSourceBackgroundObject(BackgroundGraphicKind kind)
     {
         var gameObject = new GameObject("Original Main Menu Background");
@@ -200,15 +247,18 @@ public class NativeMainMenuShell : MonoBehaviour
         rectTransform.anchoredPosition = Vector2.zero;
         rectTransform.SetAsFirstSibling();
 
+        _targetBackgroundRawImage = null;
+        _targetBackgroundImage = null;
         if (kind == BackgroundGraphicKind.RawImage)
         {
-            gameObject.AddComponent<RawImage>().raycastTarget = false;
+            _targetBackgroundRawImage = gameObject.AddComponent<RawImage>();
+            _targetBackgroundRawImage.raycastTarget = false;
         }
         else
         {
-            var image = gameObject.AddComponent<Image>();
-            image.raycastTarget = false;
-            image.preserveAspect = true;
+            _targetBackgroundImage = gameObject.AddComponent<Image>();
+            _targetBackgroundImage.raycastTarget = false;
+            _targetBackgroundImage.preserveAspect = true;
         }
 
         return gameObject;
@@ -219,43 +269,42 @@ public class NativeMainMenuShell : MonoBehaviour
         if (_sourceBackgroundObject == null)
             return;
 
-        if (source is RawImage sourceRawImage &&
-            _sourceBackgroundObject.TryGetComponent<RawImage>(out var targetRawImage))
+        if (source is RawImage sourceRawImage && _targetBackgroundRawImage != null)
         {
-            targetRawImage.texture = sourceRawImage.texture;
-            targetRawImage.uvRect = sourceRawImage.uvRect;
-            targetRawImage.color = sourceRawImage.color;
-            targetRawImage.material = sourceRawImage.material;
-            targetRawImage.raycastTarget = false;
+            _targetBackgroundRawImage.texture = sourceRawImage.texture;
+            _targetBackgroundRawImage.uvRect = sourceRawImage.uvRect;
+            _targetBackgroundRawImage.color = sourceRawImage.color;
+            _targetBackgroundRawImage.material = sourceRawImage.material;
+            _targetBackgroundRawImage.raycastTarget = false;
             return;
         }
 
-        if (source is Image sourceImage &&
-            _sourceBackgroundObject.TryGetComponent<Image>(out var targetImage))
+        if (source is Image sourceImage && _targetBackgroundImage != null)
         {
-            targetImage.sprite = sourceImage.sprite;
-            targetImage.type = sourceImage.type;
-            targetImage.preserveAspect = true;
-            targetImage.fillCenter = sourceImage.fillCenter;
-            targetImage.fillMethod = sourceImage.fillMethod;
-            targetImage.fillOrigin = sourceImage.fillOrigin;
-            targetImage.fillAmount = sourceImage.fillAmount;
-            targetImage.color = sourceImage.color;
-            targetImage.material = sourceImage.material;
-            targetImage.raycastTarget = false;
+            _targetBackgroundImage.sprite = sourceImage.sprite;
+            _targetBackgroundImage.type = sourceImage.type;
+            _targetBackgroundImage.preserveAspect = true;
+            _targetBackgroundImage.fillCenter = sourceImage.fillCenter;
+            _targetBackgroundImage.fillMethod = sourceImage.fillMethod;
+            _targetBackgroundImage.fillOrigin = sourceImage.fillOrigin;
+            _targetBackgroundImage.fillAmount = sourceImage.fillAmount;
+            _targetBackgroundImage.color = sourceImage.color;
+            _targetBackgroundImage.material = sourceImage.material;
+            _targetBackgroundImage.raycastTarget = false;
         }
     }
 
-    private static Graphic? FindBestSourceBackground(GameObject sourceMainCanvas)
+    private Graphic? FindBestSourceBackground(GameObject sourceMainCanvas)
     {
         Graphic? bestGraphic = null;
         var bestScore = 0f;
 
-        var rawImages = sourceMainCanvas.GetComponentsInChildren<RawImage>(true);
-        for (var index = 0; index < rawImages.Length; index++)
+        _rawImageBuffer.Clear();
+        sourceMainCanvas.GetComponentsInChildren(true, _rawImageBuffer);
+        for (var index = 0; index < _rawImageBuffer.Count; index++)
         {
-            var rawImage = rawImages[index];
-            if (rawImage.texture == null || !TryScoreSourceBackground(rawImage, out var score))
+            var rawImage = _rawImageBuffer[index];
+            if (rawImage == null || rawImage.texture == null || !TryScoreSourceBackground(rawImage, out var score))
                 continue;
             if (score <= bestScore)
                 continue;
@@ -263,12 +312,14 @@ public class NativeMainMenuShell : MonoBehaviour
             bestGraphic = rawImage;
             bestScore = score;
         }
+        _rawImageBuffer.Clear();
 
-        var images = sourceMainCanvas.GetComponentsInChildren<Image>(true);
-        for (var index = 0; index < images.Length; index++)
+        _imageBuffer.Clear();
+        sourceMainCanvas.GetComponentsInChildren(true, _imageBuffer);
+        for (var index = 0; index < _imageBuffer.Count; index++)
         {
-            var image = images[index];
-            if (image.sprite == null || !TryScoreSourceBackground(image, out var score))
+            var image = _imageBuffer[index];
+            if (image == null || image.sprite == null || !TryScoreSourceBackground(image, out var score))
                 continue;
             if (score <= bestScore)
                 continue;
@@ -276,6 +327,7 @@ public class NativeMainMenuShell : MonoBehaviour
             bestGraphic = image;
             bestScore = score;
         }
+        _imageBuffer.Clear();
 
         return bestGraphic;
     }
@@ -288,7 +340,7 @@ public class NativeMainMenuShell : MonoBehaviour
             return false;
         }
 
-        if (graphic.GetComponent<Button>() != null)
+        if (graphic.TryGetComponent<Button>(out _))
         {
             return false;
         }
@@ -302,8 +354,10 @@ public class NativeMainMenuShell : MonoBehaviour
 
         score = area;
 
-        var name = graphic.gameObject.name.ToLowerInvariant();
-        if (name.Contains("background") || name.Contains("backdrop") || name.Contains("image"))
+        var name = graphic.gameObject.name;
+        if (name.IndexOf("background", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            name.IndexOf("backdrop", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            name.IndexOf("image", StringComparison.OrdinalIgnoreCase) >= 0)
         {
             score *= 2f;
         }
