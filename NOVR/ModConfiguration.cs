@@ -36,6 +36,7 @@ public class ModConfiguration
     public readonly ConfigEntry<bool> SeatClearanceEnabled;
     public readonly ConfigEntry<float> SeatClearanceRadius;
     public readonly ConfigEntry<float> VrFarClipDistance;
+    public readonly ConfigEntry<float> VrZoomMagnification;
     public readonly ConfigEntry<bool> HideDistantCloudsInVr;
     public readonly ConfigEntry<bool> VrGameAntialiasing;
     internal readonly ConfigEntry<bool> ShareEyeShadows, HalfRateCockpitScreens;
@@ -58,6 +59,9 @@ public class ModConfiguration
         VrFarClipDistance = config.Bind("VR View", "Far Clip Distance", VrCamera.VrFarClipPolicy.Default,
             new ConfigDescription("Minimum far clip distance in metres for the tracked VR view. The game's camera stops at 80 km; at altitude that cut shows as a flat wall of fogged terrain that pivots with your head. Only extends the game's value; 0 keeps it.",
                 new AcceptableValueRange<float>(0f, VrCamera.VrFarClipPolicy.Maximum)));
+        VrZoomMagnification = config.Bind("VR View", "Zoom Magnification", 2.5f,
+            new ConfigDescription("Magnification while holding the VR Zoom view button (2.5x matches the game's 20-degree cockpit zoom).",
+                new AcceptableValueRange<float>(1.5f, 4.0f)));
         // Renamed from "Game Anti-Aliasing" (on by default in a 0.4.8.33 test
         // build) so a saved true value from that build cannot keep it on.
         VrGameAntialiasing = config.Bind("VR View", "Game SMAA (Costly)", false,

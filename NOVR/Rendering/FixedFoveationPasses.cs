@@ -114,7 +114,9 @@ internal sealed partial class FixedFoveationRuntime
                 target.msaaSamples, viewport.x, viewport.y, viewport.width, viewport.height,
                 xr.supportsFoveatedRendering || xr.foveatedRenderingInfo != IntPtr.Zero);
             if (reason != null) { _cameraReason = reason; return; }
-            var projection = xr.GetProjMatrix(0);
+            var projection = VrCamera.VrCameraZoom.TryGetUnzoomedMainProjection(xr.multipassId, out var unzoomed)
+                ? unzoomed
+                : xr.GetProjMatrix(0);
             // URP's own matrix setup uses this answer to flip the projection for
             // intermediate textures; the rate map must address the same rows.
             var flipped = cameraData.IsCameraProjectionMatrixFlipped();

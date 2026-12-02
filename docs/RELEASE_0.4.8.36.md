@@ -12,6 +12,7 @@ Also: the download is back to being named `NOVR-Interactive-0.4.8.36.zip` instea
 
 ## HUD, map, and targeting fixes
 
+- **Working VR camera zoom + optional controller bind.** Cockpit zoom in VR wasn't doing anything because OpenXR ignores flat-screen FOV changes. Both the game's built-in **Zoom View** and **Zoom on Boresight** settings now magnify the stereo view (cockpit, outside world, and HUD markers together, without breaking stereo alignment on canted headsets like Steam Frame/Index), and you can also bind **Zoom view** to any VR controller button under **View → Controller bindings → Menu, map & view** (left unassigned by default so it doesn't crowd your current layout).
 - **Cleaner markers when looking around.** Fixed cases where HUD and off-screen indicators could ghost or pop in when targets were behind you, and kept marker text crisp when scaling HUD symbols.
 - **Full-screen map and wrist menu polish.** Smoother map panning/zooming, better handling when closing or switching views, and cleaner wrist-menu updates.
 - **Eye-tracked foveation stability (Windows/NVIDIA).** Improved fallback handling if one eye momentarily loses gaze tracking, and cleaned up shutdown/re-enable transitions so toggling settings doesn't trip up the render pass.

@@ -34,6 +34,7 @@ PORTABLE = (
     ("startup-hardening", "tests/StartupHardening/StartupHardening.csproj"),
     ("camera-manager", "tests/CameraManager/CameraManagerChecks.csproj"),
     ("spectator-input", "tests/SpectatorView/SpectatorViewChecks.csproj"),
+    ("vr-zoom", "tests/VrZoom/VrZoomChecks.csproj"),
     ("cockpit-profiles", "tests/CockpitProfile/CockpitProfileChecks.csproj"),
     ("controller-runtime", "tests/ControllerRuntime/ControllerRuntimeChecks.csproj"),
     ("controller-pointer", "tests/ControllerPointer/ControllerPointerChecks.csproj"),

@@ -60,7 +60,7 @@ Map may share a flight button because it yields to a held handle. View requires 
 
 Existing Frame custom bindings are retained. Switching between controller families does not overwrite either saved layout. Standard Touch and its Plus/Pro variants have input-profile support; new hardware still needs a real headset check. Trackpad-only Vive layouts and controller-free hand tracking are not covered by this preset.
 
-Nav lights may be assigned like gear and radar. **Change view** (under Menu, map & view) switches between the cockpit and the outside view; like View it works with free hands, needs a button of its own, and cannot use trigger or thumbstick click. Both start unassigned. On Steam Frame the right **Menu** button is free by default and can be chosen for any action.
+Nav lights may be assigned like gear and radar. **Change view** and **Zoom view** (under Menu, map & view) both start unassigned: **Change view** switches between the cockpit and the outside view (works with free hands, needs its own button, and cannot use trigger or thumbstick click), while **Zoom view** holds a binocular zoom (configurable under **VR View → Zoom Magnification** in BepInEx config, 2.5× by default) while gripping the assigned handle in cockpit/outside view or as a non-trigger/non-stick-click button in spectator view. On Steam Frame the right **Menu** button is free by default and can be chosen for any action.
 
 ## Outside view
 

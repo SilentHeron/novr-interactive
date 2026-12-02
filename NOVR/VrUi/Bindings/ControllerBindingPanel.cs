@@ -48,7 +48,7 @@ internal sealed partial class ControllerBindingPanel
         flight = BindingGroup("FLIGHT & DEFENSE", new[] { ControllerActionId.Countermeasures, ControllerActionId.NextCountermeasure,
             ControllerActionId.Brake, ControllerActionId.Gear, ControllerActionId.Radar, ControllerActionId.FlightAssist,
             ControllerActionId.HoverAssist, ControllerActionId.NavLights });
-        system = BindingGroup("MENU, MAP & VIEW", new[] { ControllerActionId.WristMenu, ControllerActionId.Map, ControllerActionId.ChangeView });
+        system = BindingGroup("MENU, MAP & VIEW", new[] { ControllerActionId.WristMenu, ControllerActionId.Map, ControllerActionId.ChangeView, ControllerActionId.ZoomView });
 
         _bindingEditPage = Page("EDIT BINDING");
         AddLiveButton(() => "Hand: " + RoleName(_pendingBinding.Hand), 0, 0, () =>

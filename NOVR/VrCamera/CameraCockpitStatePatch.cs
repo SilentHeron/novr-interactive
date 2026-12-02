@@ -27,6 +27,8 @@ public class CameraCockpitStatePatch
             AccessTools.FieldRefAccess<CameraCockpitState, float>("panView");
         private static readonly AccessTools.FieldRef<CameraCockpitState, float> TiltView =
             AccessTools.FieldRefAccess<CameraCockpitState, float>("tiltView");
+        private static readonly AccessTools.FieldRef<CameraCockpitState, float> FovAdjustment =
+            AccessTools.FieldRefAccess<CameraCockpitState, float>("FOVAdjustment");
 
         [HarmonyPostfix]
         private static void Postfix(CameraCockpitState __instance, CameraStateManager cam)
@@ -35,6 +37,15 @@ public class CameraCockpitStatePatch
                 return;
             PanView(__instance) = 0.0f;
             TiltView(__instance) = 0.0f;
+            if (GameManager.playerInput != null && GameManager.playerInput.GetButtonDown("Center"))
+                FovAdjustment(__instance) = 0.0f;
+            if (FovAdjustment(__instance) > 0.0f)
+                FovAdjustment(__instance) = 0.0f;
+            if (cam != null)
+            {
+                var targetFov = Mathf.Clamp(cam.desiredFOV + FovAdjustment(__instance), 20.0f, 120.0f);
+                VrCameraZoom.RecordNativeCockpitFov(PlayerSettings.defaultFoV, targetFov);
+            }
         }
     }
 }

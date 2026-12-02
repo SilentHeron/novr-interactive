@@ -507,3 +507,15 @@ namespace NOVR.Rendering
         }
     }
 }
+
+namespace NOVR.VrCamera
+{
+    internal static class VrCameraZoom
+    {
+        internal static bool TryGetUnzoomedMainProjection(int eye, out UnityEngine.Matrix4x4 projection)
+        {
+            projection = default;
+            return false;
+        }
+    }
+}

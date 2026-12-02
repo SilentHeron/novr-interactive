@@ -419,8 +419,35 @@ internal static class ActionChecks
         check(ControllerBindingDefaults.ActionLabel(ControllerActionId.ChangeView) == "Change view" &&
               ControllerBindingDefaults.ActionLabel(ControllerActionId.NavLights) == "Nav lights", "The new actions have plain labels");
         check((int)ControllerActionId.ChangeView == 15 && (int)ControllerActionId.NavLights == 16 && (int)ControllerActionId.HoverAssist == 14 &&
-              (int)ControllerActionId.FireSelected == 17,
+              (int)ControllerActionId.FireSelected == 17 && (int)ControllerActionId.ZoomView == 18,
             "New actions are appended; existing action ids, and with them saved settings, do not move");
+        foreach (var profile in new[] { ControllerBindingProfile.Frame, ControllerBindingProfile.Touch })
+        {
+            var frame = profile == ControllerBindingProfile.Frame;
+            check(ControllerBindingDefaults.Get(profile, ControllerActionId.ZoomView).Button == ControllerButton.None &&
+                  ControllerBindingDefaults.Get(profile, ControllerActionId.ZoomView).Hand == ControllerHandRole.Stick &&
+                  ControllerBindingDefaults.RequiresGrip(ControllerActionId.ZoomView) &&
+                  ControllerBindingDefaults.IsBindingAvailable(profile, false, ControllerActionId.ZoomView, ControllerButton.Trigger) &&
+                  ControllerBindingDefaults.IsBindingAvailable(profile, false, ControllerActionId.ZoomView, ControllerButton.StickClick),
+                $"{profile}: zoom view starts unassigned, requires a handle in cockpit, and allows all profile buttons");
+            var a = new ControllerActionBinding(ControllerButton.Primary, ControllerHandRole.Stick);
+            check(!ControllerBindingDefaults.Conflict(ControllerActionId.ZoomView, a, ControllerActionId.Map, a, false, frame) &&
+                  ControllerBindingDefaults.Conflict(ControllerActionId.ZoomView, a, ControllerActionId.WeaponRelease, a, false, frame),
+                $"{profile}: zoom view may share a free-hand Map button and conflicts with held flight actions");
+            foreach (var leftHanded in new[] { false, true })
+            {
+                var zoom = Start(ControllerActionId.ZoomView, combat: false, profile, leftHanded);
+                zoom.Tick(false);
+                zoom.Tick(true);
+                check(zoom.Actions.ZoomHeld, $"{profile} left={leftHanded}: holding Zoom view activates zoom even with combat disabled");
+                zoom.Tick(false);
+                check(!zoom.Actions.ZoomHeld, $"{profile} left={leftHanded}: releasing Zoom view stops zoom");
+                MotionFlightController.Instance!.StickHeld = false;
+                zoom.Tick(true);
+                check(!zoom.Actions.ZoomHeld, $"{profile} left={leftHanded}: cockpit Zoom view requires gripping the assigned handle");
+            }
+        }
+        check(ControllerBindingDefaults.ActionLabel(ControllerActionId.ZoomView) == "Zoom view", "Zoom view has a plain label");
         TapHoldChecks(check, (action, combat, profile, left) => Start(action, combat, profile, left));
     }
 

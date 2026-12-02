@@ -33,6 +33,7 @@ public class Core : MonoBehaviour
     {
         DontDestroyOnLoad(gameObject);
         gameObject.AddComponent<VrCameraManager>();
+        gameObject.AddComponent<VrCameraZoom>();
         gameObject.AddComponent<APIBus>();
         gameObject.AddComponent<MotionControls.CockpitProfiles>();
         gameObject.AddComponent<VrUi.SpecialBehavior.HudElementStyleDriver>();

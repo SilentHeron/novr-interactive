@@ -28,8 +28,9 @@ internal sealed class ControllerActions : MonoBehaviour
     internal bool WeaponReleaseHeld => Held(NativeControllerAction.WeaponRelease);
     internal bool FireSelectedHeld => CanReadFlightButtons && _fireSelected.Held;
 
-    private readonly ControllerButtonGate _gear = new(), _radar = new(), _assist = new(), _hover = new(), _lights = new();
+    private readonly ControllerButtonGate _gear = new(), _radar = new(), _assist = new(), _hover = new(), _lights = new(), _zoom = new();
     private readonly ControllerButtonGate _view = new(), _cockpit = new();
+    internal bool ZoomHeld => CanReadFlightButtons && _zoom.Held;
     // From the outside view the stick hand's B (Frame B, Touch B) always
     // returns to the cockpit. It needs no binding, so it works on a fresh
     // install and after any custom layout.
@@ -218,6 +219,27 @@ internal sealed class ControllerActions : MonoBehaviour
         _map.Update(mapButtonAvailable, mapButtonValue);
         if (_map.Pressed)
             ToggleMap();
+
+        if (flightControls || outside)
+        {
+            UpdateFlightButton(ControllerActionId.ZoomView, _zoom, false);
+        }
+        else
+        {
+            var zoomBinding = bindings.Get(ControllerActionId.ZoomView);
+            var zoomLeft = ControllerBindings.ResolveLeft(zoomBinding.Hand, leftHanded);
+            var zoomHand = TrackedControllers.Read(zoomLeft);
+            var zoomButton = ControllerButtonNames.Resolve(zoomBinding.Button, zoomHand.NativeFrame);
+            var zoomConflictsMap = mapButtonAvailable && zoomLeft == mapLeft &&
+                ControllerButtonNames.SamePhysicalButton(zoomBinding.Button, mapBinding.Button, zoomHand.NativeFrame);
+            var zoomAvailable = idle && !Cursor.visible && !DynamicMap.mapMaximized && !CockpitLayout.Active &&
+                zoomBinding.Button != ControllerButton.None &&
+                zoomButton is not (ControllerButton.Trigger or ControllerButton.StickClick or ControllerButton.None) &&
+                zoomHand.Valid && !NativeHandOptionWheel.OwnsHand(zoomLeft) &&
+                !CockpitMapInteraction.ReservesButton(zoomLeft, zoomBinding.Button, zoomHand.NativeFrame) &&
+                !zoomConflictsMap;
+            _zoom.Update(zoomAvailable, zoomAvailable ? bindings.ReadFlight(zoomHand, zoomLeft, zoomBinding.Button) : 0f);
+        }
     }
 
     // Match native map access: a spectator may have no cached local Player at
@@ -325,6 +347,7 @@ internal sealed class ControllerActions : MonoBehaviour
         _assist.Reset();
         _hover.Reset();
         _lights.Reset();
+        _zoom.Reset();
         _view.Reset();
         _cockpit.Reset();
     }

@@ -52,6 +52,7 @@ Check(ControllerDiagramModel.ShortButton(ControllerButton.Primary, true, Control
 var shortNames = ControllerBindingDefaults.Actions.Select(ControllerDiagramModel.ShortAction).ToArray();
 Check(shortNames.Distinct().Count() == shortNames.Length && shortNames.All(name => name.Length is > 0 and <= 8) &&
     ControllerDiagramModel.ShortAction(ControllerActionId.FireSelected) == "Fire" &&
+    ControllerDiagramModel.ShortAction(ControllerActionId.ZoomView) == "Zoom" &&
     ControllerDiagramModel.ShortAction(ControllerActionId.Guns) == "Guns" && ControllerDiagramModel.ShortAction(ControllerActionId.WeaponRelease) == "Weapon",
     "Each action has a distinct short name that fits a diagram callout; the single fire button is not confused with the split ones");
 var fireOnly = ControllerBindingDefaults.Actions.ToDictionary(a => a, _ => new ControllerActionBinding(ControllerButton.None, ControllerHandRole.Stick));

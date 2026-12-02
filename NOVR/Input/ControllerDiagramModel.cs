@@ -51,6 +51,7 @@ internal static class ControllerDiagramModel
         ControllerActionId.ChangeView => "Camera",
         ControllerActionId.NavLights => "Lights",
         ControllerActionId.FireSelected => "Fire",
+        ControllerActionId.ZoomView => "Zoom",
         _ => action.ToString()
     };
     internal static string ShortButton(ControllerButton button, bool left, ControllerBindingProfile profile)
