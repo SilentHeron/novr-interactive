@@ -39,9 +39,8 @@ jobs:
             /NOVR.Installer/Models/
             /NOVR.Installer/Services/
             /NOVR.Installer/ViewModels/
-            /NOVR.XR.OpenXR/Settings/NovrControllerProfiles.cs
-            /NOVR.XR.OpenXR/input/NovrEyeGaze.cs
             /NOVR.Patcher/PayloadFile.cs
+            /NOVR.Patcher/PluginPresence.cs
             /NOVR.Patcher/ManagedPayloadUpgrade.cs
             /NOVR.Patcher/StartupHandoff.cs
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6

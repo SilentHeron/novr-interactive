@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+
 namespace NOVR.VrTogglers;
 
 public class VrTogglerManager
@@ -8,6 +11,8 @@ public class VrTogglerManager
 
     // Why the last start attempt failed; null once VR is running.
     public string? LastFailure { get; private set; }
+
+    public bool IsFatalSetupFailure { get; private set; }
 
     public VrTogglerManager() : this(new XrPluginOpenXrToggler())
     {
@@ -26,13 +31,38 @@ public class VrTogglerManager
         try
         {
             _toggler.SetVrEnabled(true);
+            IsFatalSetupFailure = false;
             LastFailure = _toggler.IsVrEnabled ? null : "The VR runtime did not start.";
         }
-        catch (System.Exception error)
+        catch (Exception error)
         {
-            LastFailure = error.Message;
+            LastFailure = FormatFailure(error, out var fatalSetupFailure);
+            IsFatalSetupFailure = fatalSetupFailure;
         }
         return _toggler.IsVrEnabled;
+    }
+
+    internal static string FormatFailure(Exception error, out bool fatalSetupFailure)
+    {
+        var cause = UnwrapSetupFailure(error);
+        if (cause != null)
+        {
+            fatalSetupFailure = true;
+            return "NOVR's OpenXR runtime files are missing or mismatched (" + cause.GetType().Name +
+                   "). Extract both plugins/NOVR and patchers/NOVR into BepInEx or run NOVR.Installer.";
+        }
+        fatalSetupFailure = false;
+        return error.Message;
+    }
+
+    private static Exception? UnwrapSetupFailure(Exception error)
+    {
+        for (var current = error; current != null; current = current.InnerException)
+        {
+            if (current is MissingMethodException or FileNotFoundException or TypeLoadException or DllNotFoundException or BadImageFormatException)
+                return current;
+        }
+        return null;
     }
 
     public bool TryDisable()

@@ -16,6 +16,46 @@ namespace UnityEngine
     {
         public static bool runInBackground;
     }
+    public class MonoBehaviour
+    {
+        public bool enabled;
+    }
+    public static class Mathf
+    {
+        public static int CeilToInt(float value) => (int)Math.Ceiling(value);
+        public static float Min(float a, float b) => Math.Min(a, b);
+    }
+    public static class Screen
+    {
+        public static int width = 1920;
+    }
+    public enum TextAnchor { MiddleCenter }
+    public readonly record struct Rect(float x, float y, float width, float height);
+    public sealed class GUIStyle
+    {
+        public GUIStyle(GUIStyle _) { }
+        public TextAnchor alignment;
+        public int fontSize;
+        public bool wordWrap;
+    }
+    public sealed class GUISkin
+    {
+        public readonly GUIStyle box = new(null!);
+        public readonly GUIStyle button = new(null!);
+    }
+    public static class GUI
+    {
+        public static readonly GUISkin skin = new();
+        public static void Box(Rect _, string __, GUIStyle ___) { }
+        public static bool Button(Rect _, string __, GUIStyle ___) => false;
+    }
+}
+namespace NOVR.Compatibility
+{
+    internal static class VrModeRestart
+    {
+        internal static string? Restart(bool flat) => null;
+    }
 }
 namespace UnityEngine.XR.Management
 {

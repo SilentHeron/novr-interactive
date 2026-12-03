@@ -16,10 +16,13 @@ public class Patcher
 
     private static string? _managedPayloadDirectory;
     private static string? _managedInstallDirectory;
+    private static bool _pluginEnabled = true;
     public static IEnumerable<string> TargetDLLs { get; } = new[] { "Unity.XR.Management.dll", "Unity.XR.OpenXR.dll" };
 
     public static void Patch(ref AssemblyDefinition assembly)
     {
+        if (!_pluginEnabled)
+            return;
         if (_managedPayloadDirectory != null && _managedInstallDirectory != null && ManagedPayloadUpgrade.IsOwned(assembly.Name.Name))
         {
             var file = assembly.Name.Name + ".dll";
@@ -111,6 +114,12 @@ public class Patcher
         var dataPath = Path.Combine(gamePath, gameName + "_Data");
         var patcherPath = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)
             ?? throw new InvalidOperationException("Cannot locate the NOVR patcher directory.");
+        _pluginEnabled = PluginPresence.IsEnabled(patcherPath);
+        if (!_pluginEnabled)
+        {
+            Console.WriteLine("[NOVR.Patcher] NOVR plugin is not enabled in BepInEx/plugins; skipping XR payload setup.");
+            return;
+        }
 
         CopyFilesToGame(patcherPath, dataPath);
         Console.WriteLine("[NOVR.Patcher] Runtime payload prepared; pending XR assemblies will be patched before loading.");

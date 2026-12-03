@@ -33,11 +33,21 @@ Launch the game through Steam. Remove any `run_bepinex.sh` command from Steam's
 launch options and keep the `winhttp` override from the README. Leave unrelated
 launch options in place.
 
-**The game shows "NOVR: VR has not started" on the desktop:** the headset or its
-runtime was not ready when the game launched. NOVR tries again by itself three
-times over the first minute. After that, press **F11** once SteamVR shows the
-headset as ready; there is no need to restart the game. To play on the desktop
-instead, click **Restart without VR** under that message. The game starts again
+**The game shows "NOVR: VR has not started" on the desktop:** check the reason shown
+inside that message:
+- **OpenXR Loader / runtime unavailable:** the headset or its runtime was not ready,
+  Steam Frame was still on a 2D desktop stream, or SteamVR is not set as the active
+  OpenXR runtime. NOVR tries again automatically three times over the first minute;
+  after that, press **F11** once SteamVR shows the headset as ready.
+- **Wrong renderer (Vulkan / Direct3D 12):** launch through Steam without conflicting
+  renderer flags, or add `-force-d3d11`.
+- **Missing or mismatched OpenXR runtime files:** if installed manually or via NOMM,
+  extract both `plugins/NOVR` and `patchers/NOVR` from the release ZIP into `BepInEx/`
+  (or use `NOVR.Installer`). When both folders are extracted into a NOMM mod folder,
+  `NOVR.dll` installs the runtime payload itself on first launch and restarts once if
+  needed.
+
+To play on the desktop instead, click **Restart without VR** under that message. The game starts again
 with NOVR switched off; at its main menu, **F11** or the button in the bottom-left
 corner restarts in VR. To always start on the desktop, add `-novr-flat` to the
 game's launch options.

@@ -20,6 +20,10 @@ namespace UnityEngine
     public class MonoBehaviour
     {
     }
+    public class ScriptableObject
+    {
+        public static ScriptableObject CreateInstance(Type type) => (ScriptableObject)Activator.CreateInstance(type)!;
+    }
     public static class Time
     {
         public static int frameCount; public static float unscaledTime;
@@ -176,7 +180,7 @@ namespace UnityEngine.XR.OpenXR
 }
 namespace UnityEngine.XR.OpenXR.Features
 {
-    public class OpenXRFeature
+    public class OpenXRFeature : UnityEngine.ScriptableObject
     {
         public string nameUi, featureIdInternal, company, openxrExtensionStrings; public bool enabled, required;
     }

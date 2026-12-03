@@ -11,15 +11,17 @@ internal sealed class VrStartNotice : MonoBehaviour
 {
     private string _reason = string.Empty;
     private string? _restartMessage;
+    private bool _retryable = true;
     private GUIStyle? _style, _buttonStyle;
     internal float SecondsUntilRetry = -1f;
 
     private void Awake() => enabled = false;
 
-    internal void Show(string reason, float secondsUntilRetry)
+    internal void Show(string reason, float secondsUntilRetry, bool retryable = true)
     {
         _reason = reason;
         _restartMessage = null;
+        _retryable = retryable;
         SecondsUntilRetry = secondsUntilRetry;
         enabled = true;
     }
@@ -30,12 +32,14 @@ internal sealed class VrStartNotice : MonoBehaviour
         enabled = false;
     }
 
-    internal static string Text(string reason, float secondsUntilRetry) =>
+    internal static string Text(string reason, float secondsUntilRetry, bool retryable = true) =>
         "NOVR: VR has not started.\n" + reason + "\n" +
-        (secondsUntilRetry >= 0
-            ? "Trying again in " + Mathf.CeilToInt(secondsUntilRetry) + " s."
-            : "Press F11 to try again once your headset is ready.") +
-        "\nTo play without VR, use the button below or start the game with -novr-flat.";
+        (retryable
+            ? (secondsUntilRetry >= 0
+                ? "Trying again in " + Mathf.CeilToInt(secondsUntilRetry) + " s.\n"
+                : "Press F11 to try again once your headset is ready.\n")
+            : string.Empty) +
+        "To play without VR, use the button below or start the game with -novr-flat.";
 
     private void OnGUI()
     {
@@ -43,9 +47,9 @@ internal sealed class VrStartNotice : MonoBehaviour
         _buttonStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 15 };
         var width = Mathf.Min(720f, Screen.width - 40f);
         var left = (Screen.width - width) * .5f;
-        GUI.Box(new Rect(left, 24f, width, 112f), _restartMessage ?? Text(_reason, SecondsUntilRetry), _style);
+        GUI.Box(new Rect(left, 24f, width, 136f), _restartMessage ?? Text(_reason, SecondsUntilRetry, _retryable), _style);
         var buttonWidth = Mathf.Min(260f, width);
-        if (GUI.Button(new Rect(left + (width - buttonWidth) * .5f, 144f, buttonWidth, 34f), "Restart without VR", _buttonStyle))
+        if (GUI.Button(new Rect(left + (width - buttonWidth) * .5f, 168f, buttonWidth, 34f), "Restart without VR", _buttonStyle))
             _restartMessage = VrModeRestart.Restart(flat: true) ?? "NOVR: restarting without VR...";
     }
 }

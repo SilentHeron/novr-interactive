@@ -1,5 +1,6 @@
 // Vendored from ValveSoftware/Unity at 7e842352310fc2cb458ac6b127ce1afc233173a1.
 // BSD-3-Clause: see LICENSE.md in this directory. NOVR adds the extension guard below.
+#nullable disable
 using System.Collections.Generic;
 using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.Layouts;
@@ -474,7 +475,7 @@ namespace Valve.OpenXR.Utils
         /// <summary>
         /// Registers the <see cref="SteamFrameController"/> layout with the Input System.
         /// </summary>
-        protected internal override bool OnInstanceCreate(ulong instance)
+        protected override bool OnInstanceCreate(ulong instance)
         {
             return UnityEngine.XR.OpenXR.OpenXRRuntime.IsExtensionEnabled("XR_VALVE_frame_controller_interaction") && base.OnInstanceCreate(instance);
         }

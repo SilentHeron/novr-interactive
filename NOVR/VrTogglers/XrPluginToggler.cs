@@ -38,7 +38,7 @@ public abstract class XrPluginToggler: VrToggler
             _managerSetings.InitializeLoaderSync();
         var loader = _managerSetings.activeLoader;
         if (loader == null)
-            throw new Exception("Cannot initialize OpenXR Loader. Maybe The VR headset wasn't ready?");
+            throw new Exception("Cannot initialize OpenXR Loader. Check that your headset is connected in VR mode (not 2D streaming) and SteamVR (or your headset's runtime) is set as the active OpenXR runtime.");
 
         _previousRunInBackground = Application.runInBackground;
         _ownsBackgroundSetting = true;

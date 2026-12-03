@@ -24,6 +24,7 @@ Also: the download is back to being named `NOVR-Interactive-0.4.8.36.zip` instea
 
 ## Startup, flat mode, and installer
 
+- **Better mod-manager / upgrade compatibility & clearer VR startup errors.** Moved controller profiles and eye gaze out of `Unity.XR.OpenXR.dll` so leftover files from standard NOVR or UUVR won't crash startup, made `NOVR.dll` able to bootstrap its own OpenXR runtime files when extracted into a mod-manager folder (and kept `NOVR.Patcher` inactive if the plugin is disabled in NOMM), and updated the startup notice to tell you whether an issue is missing patcher files, a non-D3D11 renderer, or SteamVR/OpenXR not being active yet.
 - **Reliable VR / flat restarts.** Tightened up the **Restart without VR** / **Restart in VR** handoff and OpenXR shutdown so exiting or switching modes doesn't hang or lose launch flags.
 - **Safer package checks in the installer.** Updated the installer for the `NOVR-Interactive-<version>.zip` package name (while keeping support for older release names) and tightened archive validation before swapping files.
 

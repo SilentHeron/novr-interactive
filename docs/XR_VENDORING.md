@@ -12,11 +12,15 @@ revision. Earlier repository history includes XR library updates and a
 
 ## Known local changes
 
-Relative to that baseline, the current OpenXR tree adds:
+Relative to that baseline, the current OpenXR tree sets `RenderMode.MultiPass` as the
+default stereo mode in [`Settings/OpenXRRenderSettings.cs`](../NOVR.XR.OpenXR/Settings/OpenXRRenderSettings.cs)
+and enables `ENABLE_INPUT_SYSTEM` in the OpenXR project configuration.
 
-- [`Settings/NovrControllerProfiles.cs`](../NOVR.XR.OpenXR/Settings/NovrControllerProfiles.cs): runtime registration of supported controller profiles.
-- [`Features/Valve/SteamFrameControllerProfile.cs`](../NOVR.XR.OpenXR/Features/Valve/SteamFrameControllerProfile.cs) and its license: Valve's profile from revision `7e842352310fc2cb458ac6b127ce1afc233173a1`, with an extension-availability guard and source notice. See [third-party notices](THIRD_PARTY_NOTICES.md).
-- `ENABLE_INPUT_SYSTEM` in the OpenXR project configuration.
+Runtime registration of supported controller profiles
+([`NOVR/VrTogglers/NovrControllerProfiles.cs`](../NOVR/VrTogglers/NovrControllerProfiles.cs)),
+Valve's Steam Frame profile
+([`NOVR/Input/SteamFrameControllerProfile.cs`](../NOVR/Input/SteamFrameControllerProfile.cs)),
+and eye-gaze reading ([`NOVR/Compatibility/NovrEyeGaze.cs`](../NOVR/Compatibility/NovrEyeGaze.cs)) live inside the `NOVR` plugin assembly so `NOVR.dll` does not depend on custom methods in `Unity.XR.OpenXR.dll`.
 
 The XR Management source is unchanged from that baseline. Keep new adapters in
 clearly named NOVR files where possible, and record further vendor edits here.

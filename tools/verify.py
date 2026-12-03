@@ -31,6 +31,7 @@ PORTABLE = (
     ("api-lifecycle", "tests/ApiBus/ApiBusChecks.csproj"),
     ("configuration-lifecycle", "tests/ModConfiguration/ModConfigurationChecks.csproj"),
     ("xr-toggle-lifecycle", "tests/XrToggler/XrTogglerChecks.csproj"),
+    ("xr-payload-bootstrap", "tests/XrPayloadBootstrap/XrPayloadBootstrapChecks.csproj"),
     ("startup-hardening", "tests/StartupHardening/StartupHardening.csproj"),
     ("camera-manager", "tests/CameraManager/CameraManagerChecks.csproj"),
     ("spectator-input", "tests/SpectatorView/SpectatorViewChecks.csproj"),

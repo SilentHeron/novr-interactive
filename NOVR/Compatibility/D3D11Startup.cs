@@ -19,6 +19,7 @@ internal static class D3D11Startup
     // True for a -novr-flat session with a window. Nothing of NOVR initializes
     // in it except the switch back to VR.
     internal static bool FlatSession { get; private set; }
+    internal static bool WasRetried { get; private set; }
 
     internal static bool Prepare()
     {
@@ -26,6 +27,7 @@ internal static class D3D11Startup
             return _continueInitialization;
         _prepared = true;
         var retried = Environment.GetEnvironmentVariable(GraphicsStartupProtocol.RetryVariable) == "1";
+        WasRetried = retried;
         Environment.SetEnvironmentVariable(GraphicsStartupProtocol.RetryVariable, null);
         // Check explicit flat/headless flags before inspecting OS process state so an
         // exception in MainModule/StartTime can never initialize VR during a flat launch.

@@ -28,6 +28,17 @@ public class NOVRPlugin : BaseUnityPlugin
                 VrTogglers.FlatModeSwitch.Create();
             return;
         }
+        if (!Compatibility.XrPayloadBootstrap.Prepare())
+        {
+            if (Compatibility.XrPayloadBootstrap.BlockingMessage != null)
+            {
+                var noticeObject = new GameObject("NOVR_Notice");
+                DontDestroyOnLoad(noticeObject);
+                noticeObject.AddComponent<VrTogglers.VrStartNotice>()
+                    .Show(Compatibility.XrPayloadBootstrap.BlockingMessage, -1f, retryable: false);
+            }
+            return;
+        }
         StartupDiagnostics.Log = Debug.LogWarning;
         // By default BepInEx rewrites the whole file on every Bind and every
         // changed value. Bind everything first, write once, then save shortly

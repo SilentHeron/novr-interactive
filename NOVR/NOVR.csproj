@@ -28,12 +28,13 @@
         <EmbeddedResource Include="Assets/Glove-left.json" LogicalName="NOVR.Glove.left.json" />
         <EmbeddedResource Include="Assets/Glove-right.json" LogicalName="NOVR.Glove.right.json" />
         <ProjectReference Include="../NOVR.XR.OpenXR/NOVR.XR.OpenXR.csproj" Private="false"/>
+        <Compile Include="../NOVR.Patcher/PayloadFile.cs" Link="Compatibility/PayloadFile.cs" />
     </ItemGroup>
     <ItemGroup>
         <Content Include="../ThirdParty/Valve-Frame-Diagrams-LICENSE.txt" Link="ThirdParty/Valve-Frame-Diagrams-LICENSE.txt"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
         <Content Include="../ThirdParty/Valve-Gloves-NOTICE.txt" Link="ThirdParty/Valve-Gloves-NOTICE.txt"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
         <Content Include="../ThirdParty/Valve-Gloves-LICENSE.txt" Link="ThirdParty/Valve-Gloves-LICENSE.txt"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
-        <Content Include="../NOVR.XR.OpenXR/Features/Valve/LICENSE.md" Link="ThirdParty/Valve-SteamFrame-LICENSE.txt">
+        <Content Include="../ThirdParty/Valve-SteamFrame-LICENSE.txt" Link="ThirdParty/Valve-SteamFrame-LICENSE.txt">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
         <Content Include="Assets/**/*">

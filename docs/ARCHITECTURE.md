@@ -443,7 +443,7 @@ full rate, restoring the shared filter in a finalizer. Radii are the presets
 from `FixedFoveationPolicy.Radii(level)` for fixed and eye-tracked centres
 alike; `FoveationGazeStabilizer` is a pure helper.
 
-`NovrEyeGaze` in the OpenXR input project provides one validated tracking-space
+`NovrEyeGaze` (`NOVR/Compatibility/NovrEyeGaze.cs`) provides one validated tracking-space
 eye/head sample per frame, including actual input-event age. The optional eye
 interaction profile is registered before loader initialization and is never
 required for other headsets. `FixedFoveationGaze` transforms gaze through the

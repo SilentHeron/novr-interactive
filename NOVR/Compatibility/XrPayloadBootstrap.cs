@@ -1,0 +1,344 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+#if !NOVR_PORTABLE_TEST
+using BepInEx;
+using UnityEngine;
+using Debug = UnityEngine.Debug;
+#endif
+
+namespace NOVR.Compatibility;
+
+internal enum XrPayloadBootstrapStatus
+{
+    Ready,
+    RestartRequired,
+    MissingPayload,
+    CopyFailed
+}
+
+internal readonly struct XrPayloadBootstrapResult
+{
+    internal readonly XrPayloadBootstrapStatus Status;
+    internal readonly string? Message;
+    internal readonly bool CopiedNative;
+    internal readonly bool CopiedManaged;
+    internal readonly bool SyncedPatcher;
+
+    internal XrPayloadBootstrapResult(
+        XrPayloadBootstrapStatus status,
+        string? message,
+        bool copiedNative,
+        bool copiedManaged,
+        bool syncedPatcher)
+    {
+        Status = status;
+        Message = message;
+        CopiedNative = copiedNative;
+        CopiedManaged = copiedManaged;
+        SyncedPatcher = syncedPatcher;
+    }
+}
+
+// Self-bootstraps the OpenXR native and managed payload from a mod-manager
+// folder (such as NOMM, which installs only BepInEx/plugins) into the game's
+// Data folder before Mono loads any Unity.XR.* assembly.
+// Keep this file free of Unity.XR.* type references.
+internal static class XrPayloadBootstrap
+{
+    private static readonly HashSet<string> LegacyVrPluginNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "openvr_api.dll", "openxr_loader.dll", "UnityOpenXR.dll", "XRSDKOpenVR.dll"
+    };
+
+    private const string ManifestRelativePath = "Data/UnitySubsystems/UnityOpenXR/UnitySubsystemsManifest.json";
+    private const string ManagementRelativePath = "Data/Managed/Unity.XR.Management.dll";
+    private const string OpenXrRelativePath = "Data/Managed/Unity.XR.OpenXR.dll";
+
+    internal static string? BlockingMessage { get; private set; }
+
+#if !NOVR_PORTABLE_TEST
+    internal static bool Prepare()
+    {
+        BlockingMessage = null;
+        string? exePath;
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            exePath = process.MainModule?.FileName;
+        }
+        catch (Exception error)
+        {
+            Debug.LogWarning("[NOVR] Could not inspect current process for XR payload check: " + error.Message);
+            return true;
+        }
+        if (string.IsNullOrEmpty(exePath))
+            return true;
+
+        var gameDir = Path.GetDirectoryName(exePath);
+        var gameName = Path.GetFileNameWithoutExtension(exePath);
+        if (string.IsNullOrEmpty(gameDir) || string.IsNullOrEmpty(gameName))
+            return true;
+
+        var gameDataDir = Path.Combine(gameDir, gameName + "_Data");
+        var bepInExDir = ResolveBepInExRoot(NOVRPlugin.ModFolderPath);
+        var result = EnsureInstalled(NOVRPlugin.ModFolderPath, gameDataDir, bepInExDir, IntPtr.Size == 8, Debug.Log);
+        switch (result.Status)
+        {
+            case XrPayloadBootstrapStatus.Ready:
+                return true;
+            case XrPayloadBootstrapStatus.RestartRequired:
+                if (!D3D11Startup.WasRetried && TryRelaunchOnce())
+                    return false;
+                BlockingMessage = "NOVR installed its VR runtime files into NuclearOption_Data. Close and restart Nuclear Option once to enable VR.";
+                Debug.LogWarning("[NOVR] " + BlockingMessage);
+                return false;
+            default:
+                BlockingMessage = result.Message;
+                Debug.LogError("[NOVR] " + result.Message);
+                return false;
+        }
+    }
+
+    private static string? ResolveBepInExRoot(string modFolder)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(Paths.BepInExRootPath))
+                return Paths.BepInExRootPath;
+        }
+        catch
+        {
+        }
+        return FindBepInExRootFromPath(modFolder);
+    }
+
+    private static bool TryRelaunchOnce()
+    {
+        try
+        {
+            var context = D3D11Startup.CurrentContext(false);
+            if (!D3D11Startup.CanRelaunch(context))
+                return false;
+            var arguments = GraphicsStartupProtocol.BuildVrArguments(context.Arguments);
+            if (!D3D11Startup.StartReplacement(context, arguments))
+                return false;
+            Debug.LogWarning("[NOVR] Installed OpenXR runtime files; restarting once to load VR subsystems.");
+            try
+            {
+                Application.Quit();
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning("[NOVR] Could not close initial process after installing VR runtime files (" + error.GetType().Name + ").");
+            }
+            return true;
+        }
+        catch (Exception error)
+        {
+            Debug.LogWarning("[NOVR] Automatic restart after XR payload install failed (" + error.GetType().Name + ").");
+            return false;
+        }
+    }
+#endif
+
+    internal static string? FindBepInExRootFromPath(string? path)
+    {
+        if (path == null || string.IsNullOrWhiteSpace(path))
+            return null;
+        var current = Path.GetFullPath(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        for (var depth = 0; depth < 6 && !string.IsNullOrEmpty(current); depth++)
+        {
+            if (string.Equals(Path.GetFileName(current), "BepInEx", StringComparison.OrdinalIgnoreCase))
+                return current;
+            current = Path.GetDirectoryName(current);
+        }
+        return null;
+    }
+
+    internal static string? FindCopyToGameSource(string? modFolder, string? bepInExDir, bool is64Bit)
+    {
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(modFolder))
+        {
+            var fullMod = Path.GetFullPath(modFolder);
+            candidates.Add(Path.GetFullPath(Path.Combine(fullMod, "..", "..", "patchers", "NOVR", "CopyToGame")));
+            candidates.Add(Path.Combine(fullMod, "CopyToGame"));
+            candidates.Add(Path.Combine(fullMod, "patchers", "NOVR", "CopyToGame"));
+        }
+        if (!string.IsNullOrWhiteSpace(bepInExDir))
+            candidates.Add(Path.Combine(Path.GetFullPath(bepInExDir), "patchers", "NOVR", "CopyToGame"));
+
+        var arch = is64Bit ? "x64" : "x86";
+        foreach (var candidate in candidates)
+        {
+            if (HasCompletePayloadSource(candidate, arch))
+                return candidate;
+        }
+        return null;
+    }
+
+    internal static XrPayloadBootstrapResult EnsureInstalled(
+        string? modFolder,
+        string gameDataDir,
+        string? bepInExDir,
+        bool is64Bit,
+        Action<string> log)
+    {
+        var arch = is64Bit ? "x64" : "x86";
+        var sourceCopyToGame = FindCopyToGameSource(modFolder, bepInExDir, is64Bit);
+        if (sourceCopyToGame == null)
+        {
+            var missing = FindMissingTargetFiles(gameDataDir);
+            if (missing.Count == 0)
+                return new XrPayloadBootstrapResult(XrPayloadBootstrapStatus.Ready, null, false, false, false);
+
+            var message = "NOVR OpenXR runtime files are missing (" + string.Join(", ", missing) +
+                          "). If you installed with NOMM, NOMM only copies plugins/NOVR; extract both plugins/NOVR and patchers/NOVR into your BepInEx folder or run NOVR.Installer.";
+            return new XrPayloadBootstrapResult(XrPayloadBootstrapStatus.MissingPayload, message, false, false, false);
+        }
+
+        var copiedNative = false;
+        var copiedManaged = false;
+        try
+        {
+            var sourceManifest = ToNativePath(sourceCopyToGame, ManifestRelativePath);
+            var targetManifest = ToNativePath(gameDataDir, "UnitySubsystems/UnityOpenXR/UnitySubsystemsManifest.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(targetManifest)!);
+            copiedNative |= PayloadFile.CopyIfChanged(sourceManifest, targetManifest);
+
+            var nativeSourceDir = Path.Combine(sourceCopyToGame, "Plugins", arch);
+            var gamePluginsDir = Path.Combine(gameDataDir, "Plugins");
+            Directory.CreateDirectory(gamePluginsDir);
+            DeleteConflictingVrPlugins(gamePluginsDir, nativeSourceDir, log);
+
+            foreach (var file in new[] { "openxr_loader.dll", "UnityOpenXR.dll" })
+            {
+                var target = Path.Combine(gamePluginsDir, file);
+                copiedNative |= PayloadFile.CopyIfChanged(Path.Combine(nativeSourceDir, file), target);
+            }
+
+            foreach (var relative in new[] { "Managed/Unity.XR.Management.dll", "Managed/Unity.XR.OpenXR.dll" })
+            {
+                var source = ToNativePath(sourceCopyToGame, "Data/" + relative);
+                var target = ToNativePath(gameDataDir, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                copiedManaged |= PayloadFile.CopyIfChanged(source, target);
+            }
+        }
+        catch (Exception error)
+        {
+            var message = "NOVR could not install its OpenXR runtime files into " + gameDataDir + ": " + error.Message +
+                          ". Close the game and extract both plugins/NOVR and patchers/NOVR into BepInEx.";
+            return new XrPayloadBootstrapResult(XrPayloadBootstrapStatus.CopyFailed, message, copiedNative, copiedManaged, false);
+        }
+
+        if (copiedNative || copiedManaged)
+            log($"[NOVR] Installed OpenXR runtime payload from {sourceCopyToGame} (nativeUpdated={copiedNative}, managedUpdated={copiedManaged}).");
+
+        var syncedPatcher = SyncPatcherPayload(sourceCopyToGame, bepInExDir, log);
+        if (copiedNative)
+            return new XrPayloadBootstrapResult(XrPayloadBootstrapStatus.RestartRequired, null, copiedNative, copiedManaged, syncedPatcher);
+
+        return new XrPayloadBootstrapResult(XrPayloadBootstrapStatus.Ready, null, copiedNative, copiedManaged, syncedPatcher);
+    }
+
+    private static bool HasCompletePayloadSource(string root, string arch)
+    {
+        if (!Directory.Exists(root))
+            return false;
+        return File.Exists(ToNativePath(root, ManifestRelativePath)) &&
+               File.Exists(ToNativePath(root, ManagementRelativePath)) &&
+               File.Exists(ToNativePath(root, OpenXrRelativePath)) &&
+               File.Exists(Path.Combine(root, "Plugins", arch, "openxr_loader.dll")) &&
+               File.Exists(Path.Combine(root, "Plugins", arch, "UnityOpenXR.dll"));
+    }
+
+    private static List<string> FindMissingTargetFiles(string gameDataDir)
+    {
+        var missing = new List<string>();
+        foreach (var (relative, label) in new[]
+        {
+            ("UnitySubsystems/UnityOpenXR/UnitySubsystemsManifest.json", "UnitySubsystemsManifest.json"),
+            ("Plugins/openxr_loader.dll", "openxr_loader.dll"),
+            ("Plugins/UnityOpenXR.dll", "UnityOpenXR.dll"),
+            ("Managed/Unity.XR.Management.dll", "Unity.XR.Management.dll"),
+            ("Managed/Unity.XR.OpenXR.dll", "Unity.XR.OpenXR.dll")
+        })
+        {
+            if (!File.Exists(ToNativePath(gameDataDir, relative)))
+                missing.Add(label);
+        }
+        return missing;
+    }
+
+    private static void DeleteConflictingVrPlugins(string gamePluginsDir, string nativeSourceDir, Action<string> log)
+    {
+        var rootFull = Path.GetFullPath(gamePluginsDir);
+        foreach (var pluginPath in Directory.GetFiles(gamePluginsDir, "*.dll", SearchOption.AllDirectories))
+        {
+            var fileName = Path.GetFileName(pluginPath);
+            if (!LegacyVrPluginNames.Contains(fileName))
+                continue;
+            var dirFull = Path.GetFullPath(Path.GetDirectoryName(pluginPath)!);
+            if (string.Equals(dirFull, rootFull, StringComparison.OrdinalIgnoreCase) &&
+                File.Exists(Path.Combine(nativeSourceDir, fileName)))
+                continue;
+            try
+            {
+                log("[NOVR] Removing conflicting VR plugin " + pluginPath);
+                File.Delete(pluginPath);
+            }
+            catch (Exception error)
+            {
+                log("[NOVR] Could not remove conflicting VR plugin " + pluginPath + ": " + error.Message);
+            }
+        }
+    }
+
+    private static bool SyncPatcherPayload(string sourceCopyToGame, string? bepInExDir, Action<string> log)
+    {
+        if (string.IsNullOrWhiteSpace(bepInExDir))
+            return false;
+        var sourcePatcherDir = Path.GetDirectoryName(Path.GetFullPath(sourceCopyToGame));
+        if (string.IsNullOrEmpty(sourcePatcherDir))
+            return false;
+        var destPatcherDir = Path.GetFullPath(Path.Combine(bepInExDir, "patchers", "NOVR"));
+        var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (string.Equals(sourcePatcherDir, destPatcherDir, comparison))
+            return false;
+
+        var changed = false;
+        try
+        {
+            Directory.CreateDirectory(destPatcherDir);
+            var patcherDll = Path.Combine(sourcePatcherDir, "NOVR.Patcher.dll");
+            if (File.Exists(patcherDll))
+                changed |= PayloadFile.CopyIfChanged(patcherDll, Path.Combine(destPatcherDir, "NOVR.Patcher.dll"));
+            var destCopyToGame = Path.Combine(destPatcherDir, "CopyToGame");
+            changed |= CopyDirectoryIfChanged(sourceCopyToGame, destCopyToGame);
+            if (changed)
+                log("[NOVR] Synced NOVR.Patcher files into " + destPatcherDir);
+        }
+        catch (Exception error)
+        {
+            log("[NOVR] Could not sync NOVR.Patcher into " + destPatcherDir + ": " + error.Message);
+        }
+        return changed;
+    }
+
+    private static bool CopyDirectoryIfChanged(string sourceDir, string destinationDir)
+    {
+        var changed = false;
+        Directory.CreateDirectory(destinationDir);
+        foreach (var file in Directory.GetFiles(sourceDir))
+            changed |= PayloadFile.CopyIfChanged(file, Path.Combine(destinationDir, Path.GetFileName(file)));
+        foreach (var subDir in Directory.GetDirectories(sourceDir))
+            changed |= CopyDirectoryIfChanged(subDir, Path.Combine(destinationDir, Path.GetFileName(subDir)));
+        return changed;
+    }
+
+    private static string ToNativePath(string root, string slashRelative) =>
+        Path.Combine(root, slashRelative.Replace('/', Path.DirectorySeparatorChar));
+}

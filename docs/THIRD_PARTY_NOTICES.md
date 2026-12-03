@@ -30,7 +30,7 @@ player's own PC (`SteamVR/resources/rendermodels` and
 
 ## Valve OpenXR controller profile
 
-`NOVR.XR.OpenXR/Features/Valve/SteamFrameControllerProfile.cs` is from
+`NOVR/Input/SteamFrameControllerProfile.cs` is from
 [ValveSoftware/Unity](https://github.com/ValveSoftware/Unity/tree/7e842352310fc2cb458ac6b127ce1afc233173a1),
 package `com.valvesoftware.openxr.utils`. NOVR adds an extension-availability guard
 and a source notice. Copyright (c) 2025 Valve Software; BSD 3-Clause License.

@@ -164,6 +164,27 @@ internal static class Program
             Throws(() => ManagedPayloadUpgrade.Apply(ref current, xrSource, xrTarget, _ => { }), "Already CLR-loaded XR cannot be silently replaced.");
             Check(ReferenceEquals(current, unchanged) && Marker(current) == 1, "CLR-loaded rejection keeps old definition usable.");
             current.Dispose();
+
+            // Patcher enable check: active when NOVR.dll exists in plugins/ (even nested), inert when disabled via NOMM.
+            var bepRoot = Path.Combine(root, "BepInEx");
+            var novrPatcherDir = Path.Combine(bepRoot, "patchers", "NOVR");
+            var novrPluginDir = Path.Combine(bepRoot, "plugins", "NOVR");
+            var nommDisabledDir = Path.Combine(bepRoot, "disabledPlugins", "NOVR");
+            var nommNestedPluginDir = Path.Combine(bepRoot, "plugins", "NOVR-Interactive", "plugins", "NOVR");
+            Directory.CreateDirectory(novrPatcherDir);
+            Directory.CreateDirectory(Path.Combine(bepRoot, "plugins"));
+            Directory.CreateDirectory(nommDisabledDir);
+            File.WriteAllText(Path.Combine(nommDisabledDir, "NOVR.dll"), "disabled");
+            Check(!PluginPresence.IsEnabled(novrPatcherDir), "Disabled plugin (only in disabledPlugins) skips patcher setup.");
+            Directory.CreateDirectory(novrPluginDir);
+            File.WriteAllText(Path.Combine(novrPluginDir, "NOVR.dll"), "enabled");
+            Check(PluginPresence.IsEnabled(novrPatcherDir), "Standard BepInEx/plugins/NOVR/NOVR.dll enables patcher.");
+            Directory.Delete(novrPluginDir, true);
+            Directory.CreateDirectory(nommNestedPluginDir);
+            File.WriteAllText(Path.Combine(nommNestedPluginDir, "NOVR.dll"), "nested");
+            Check(PluginPresence.IsEnabled(novrPatcherDir), "NOMM-nested NOVR.dll under plugins enables patcher.");
+            Check(PluginPresence.IsEnabled(Path.Combine(root, "CustomPatcherLocation")), "Non-standard patcher layout without patchers/ root fails open.");
+
             Console.WriteLine($"{_passed} source-linked managed payload checks passed (real Cecil; Windows sharing assertion runs only on Windows; no game launched).");
         }
         finally { Directory.Delete(root, true); }

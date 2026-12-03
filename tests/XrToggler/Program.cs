@@ -186,6 +186,38 @@ Check(!Application.runInBackground && actual.activeLoader == null, "Public manag
     retry.Failed(now);
     Check(retry.WaitingToRetry && retry.AutomaticAttemptsLeft == VrStartRetry.AutomaticDelays.Length - 1, "A successful start restores the automatic attempts for a later loss");
 }
+
+// Fatal setup failures and non-retryable notice formatting.
+{
+    var missingMethod = new VrTogglerManager(new ThrowingToggler(new MissingMethodException("OpenXRSettings.EnableNovrControllerProfiles")));
+    Check(missingMethod.IsFatalSetupFailure &&
+          missingMethod.LastFailure != null &&
+          missingMethod.LastFailure.Contains("missing or mismatched") &&
+          missingMethod.LastFailure.Contains("patchers/NOVR"),
+        "MissingMethodException maps to actionable fatal setup failure instead of headset timeout.");
+
+    var wrappedMissingFile = new VrTogglerManager(new ThrowingToggler(
+        new TypeInitializationException("Xr", new FileNotFoundException("Unity.XR.OpenXR"))));
+    Check(wrappedMissingFile.IsFatalSetupFailure &&
+          wrappedMissingFile.LastFailure != null &&
+          wrappedMissingFile.LastFailure.Contains("FileNotFoundException"),
+        "Wrapped FileNotFoundException is unwrapped as fatal setup failure.");
+
+    var runtimeNotReady = new VrTogglerManager(new ThrowingToggler(
+        new Exception("Cannot initialize OpenXR Loader. Check that your headset is connected.")));
+    Check(!runtimeNotReady.IsFatalSetupFailure &&
+          runtimeNotReady.LastFailure!.StartsWith("Cannot initialize OpenXR Loader"),
+        "Runtime-not-ready failure stays retryable.");
+
+    var retryText = VrStartNotice.Text("Headset offline.", 12f, retryable: true);
+    Check(retryText.Contains("Trying again in 12 s.") && retryText.Contains("Restart without VR", StringComparison.OrdinalIgnoreCase) == false &&
+          retryText.Contains("-novr-flat"), "Retryable timed notice keeps retry countdown and -novr-flat.");
+    var manualRetryText = VrStartNotice.Text("Headset offline.", -1f, retryable: true);
+    Check(manualRetryText.Contains("Press F11 to try again"), "Manual retryable notice names F11.");
+    var fatalText = VrStartNotice.Text("Missing patchers/NOVR.", -1f, retryable: false);
+    Check(fatalText.Contains("Missing patchers/NOVR.") && !fatalText.Contains("F11") && !fatalText.Contains("Trying again") &&
+          fatalText.Contains("-novr-flat"), "Non-retryable notice omits F11 retry prompt.");
+}
 Console.WriteLine($"{checks} source-linked VR toggler lifecycle checks passed (XR boundary doubles; no headset/runtime launched).");
 
 sealed class ControlledToggler : VrToggler
@@ -218,4 +250,12 @@ sealed class TestXrToggler : XrPluginToggler
         Creates++;
         return Loader;
     }
+}
+sealed class ThrowingToggler : VrToggler
+{
+    private readonly Exception _error;
+    internal ThrowingToggler(Exception error) => _error = error;
+    protected override bool SetUp() => throw _error;
+    protected override bool EnableVr() => false;
+    protected override bool DisableVr() => true;
 }

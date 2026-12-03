@@ -5,6 +5,7 @@ using NOVR.VrUi;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.XR;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR;
 
@@ -21,6 +22,7 @@ public class Core : MonoBehaviour
     private Action? _beforeQuit;
     private readonly VrStartRetry _vrRetry = new();
     private VrStartNotice? _vrNotice;
+    private bool _vrStartupBlocked;
 
     private Aircraft? _aircraft;
 
@@ -106,7 +108,7 @@ public class Core : MonoBehaviour
     private void Update()
     {
         NOVRPlugin.ConfigSaves?.Tick(Time.unscaledTime);
-        if (_vrTogglerManager == null || _vrTogglerManager.IsVrEnabled)
+        if (_vrTogglerManager == null || _vrTogglerManager.IsVrEnabled || _vrStartupBlocked)
             return;
         var now = Time.unscaledTime;
         // A headset that was still waking up gets a few automatic attempts;
@@ -126,11 +128,33 @@ public class Core : MonoBehaviour
             return;
         if (_vrTogglerManager.IsVrEnabled)
         {
+            _vrStartupBlocked = false;
             if (_vrNotice != null && _vrNotice.enabled)
                 Debug.Log("[NOVR] VR started.");
             _vrRetry.Succeeded();
             if (_vrNotice != null)
                 _vrNotice.Hide();
+            return;
+        }
+        if (Application.platform == RuntimePlatform.WindowsPlayer &&
+            SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11 &&
+            SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+        {
+            _vrStartupBlocked = true;
+            var apiReason = "Game is running on " + SystemInfo.graphicsDeviceType +
+                            " instead of Direct3D 11. Restart with -force-d3d11 (or launch through Steam without -force-vulkan / -force-d3d12).";
+            Debug.LogWarning("[NOVR] VR did not start: " + apiReason);
+            if (_vrNotice != null)
+                _vrNotice.Show(apiReason, -1f, retryable: false);
+            return;
+        }
+        if (_vrTogglerManager.IsFatalSetupFailure)
+        {
+            _vrStartupBlocked = true;
+            var setupReason = _vrTogglerManager.LastFailure ?? "NOVR's OpenXR runtime files are missing or mismatched.";
+            Debug.LogWarning("[NOVR] VR did not start: " + setupReason);
+            if (_vrNotice != null)
+                _vrNotice.Show(setupReason, -1f, retryable: false);
             return;
         }
         var now = Time.unscaledTime;
