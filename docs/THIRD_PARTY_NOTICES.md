@@ -1,7 +1,16 @@
 # Third-party notices
 
-Controller images have separate asset licenses; the mod source remains under the
-repository's GPL license. This independent mod is not endorsed by Valve or Meta.
+Some bundled controller diagrams and XR runtime components carry separate third-party
+licenses; original mod source code and project-authored assets remain under the
+repository's [GPL-3.0-or-later](../LICENSE) license. This independent community mod is
+not affiliated with or endorsed by Shockfront Studios, Valve, Meta, Unity, Khronos, or NVIDIA.
+
+## Upstream projects
+
+NOVR Interactive is forked from [NOVR](https://github.com/InfernoSuperNova/novr) by
+InfernoSuperNova (DeltaWing), Copyright (C) 2026 InfernoSuperNova (DeltaWing), based on
+[UUVR](https://github.com/Raicuparta/uuvr) by Raicuparta, Copyright (C) 2024 Raicuparta,
+licensed under GPL-3.0-or-later.
 
 ## Steam Frame controller diagram
 
@@ -14,35 +23,51 @@ labels. The diagram and adapted diagram portions retain attribution,
 noncommercial, and share-alike terms. Full license:
 `plugins/NOVR/ThirdParty/Valve-Frame-Diagrams-LICENSE.txt` in the binary package.
 
-## Oculus Touch controller diagram
+## Touch controller diagram
 
-`NOVR/Assets/Controllers/touch-diagram.png` is the user-supplied controller diagram,
-included unchanged and cropped into left/right views by the UI. No third-party
-license was supplied with this image; it is not covered by the code's GPL license
-or the former WebXR assets' MIT license.
+`NOVR/Assets/Controllers/touch-diagram.png` is original project-authored geometric
+line artwork created specifically for NOVR Interactive and licensed under the
+repository's [GPL-3.0-or-later](../LICENSE) license (also dual-offered under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)).
 
-## Controller models
+## Controller 3D models
 
 NOVR does not include or redistribute any 3D controller model. The controllers
 shown in the VR menus are read at run time from the SteamVR installation on the
 player's own PC (`SteamVR/resources/rendermodels` and
 `SteamVR/drivers/*/resources/rendermodels`) and are never copied or modified.
 
-## Valve OpenXR controller profile
+## Valve OpenXR controller profile and pilot gloves
 
-`NOVR/Input/SteamFrameControllerProfile.cs` is from
+`NOVR/Input/SteamFrameControllerProfile.cs` is adapted from
 [ValveSoftware/Unity](https://github.com/ValveSoftware/Unity/tree/7e842352310fc2cb458ac6b127ce1afc233173a1),
 package `com.valvesoftware.openxr.utils`. NOVR adds an extension-availability guard
 and a source notice. Copyright (c) 2025 Valve Software; BSD 3-Clause License.
 Full license: `plugins/NOVR/ThirdParty/Valve-SteamFrame-LICENSE.txt`.
 
-Valve glove credits and modification details are included in
+Pilot glove mesh/texture credits and modification details are included in
 `plugins/NOVR/ThirdParty/Valve-Gloves-NOTICE.txt`, with their BSD 3-Clause license
-alongside it. Existing NOVR/upstream notices and licensing continue to apply.
+in `plugins/NOVR/ThirdParty/Valve-Gloves-LICENSE.txt`.
+
+## Khronos OpenXR loader and Unity XR runtime components
+
+- `patchers/NOVR/CopyToGame/Plugins/x64/openxr_loader.dll`: OpenXR Loader from
+  [The Khronos Group OpenXR-SDK-Source](https://github.com/KhronosGroup/OpenXR-SDK-Source),
+  Copyright (c) 2017–2024 The Khronos Group Inc., licensed under the
+  [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+- `patchers/NOVR/CopyToGame/Plugins/x64/UnityOpenXR.dll`,
+  `patchers/NOVR/CopyToGame/Data/Managed/Unity.XR.Management.dll`, and
+  `patchers/NOVR/CopyToGame/Data/Managed/Unity.XR.OpenXR.dll`: Unity XR Management
+  and Unity OpenXR Plugin runtime components (with full C# package sources and compatibility
+  adaptations maintained in `NOVR.XR.Management/` and `NOVR.XR.OpenXR/`), Copyright (c)
+  Unity Technologies, distributed for Unity runtime interoperability under the
+  [Unity Companion License](https://unity.com/legal/licenses/unity-companion-license).
 
 ## Optional fixed-foveation component
 
-The optional `plugins/NOVR/Native/NovrFoveation.dll` uses NVIDIA NVAPI declarations
-and Unity's native render-callback declarations. Pinned sources and licenses are
-in `native/foveation/vendor`; the binary package includes their notices beside
-the DLL. NVIDIA's driver DLL is loaded from Windows and is not redistributed.
+The optional `plugins/NOVR/Native/NovrFoveation.dll` (built from full C++ source in
+`native/foveation/`) uses NVIDIA NVAPI declarations and Unity's native render-callback
+declarations. Pinned sources and licenses are in `native/foveation/vendor`; the binary
+package includes `NVIDIA-NVAPI-LICENSE.txt`, `Unity-NativePlugin-LICENSE.txt`, and
+`THIRD-PARTY-NOTICES.txt` beside the DLL. NVIDIA's driver DLL is loaded from Windows
+and is not redistributed.

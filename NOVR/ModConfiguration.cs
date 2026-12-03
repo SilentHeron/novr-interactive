@@ -60,8 +60,8 @@ public class ModConfiguration
             new ConfigDescription("Minimum far clip distance in metres for the tracked VR view. The game's camera stops at 80 km; at altitude that cut shows as a flat wall of fogged terrain that pivots with your head. Only extends the game's value; 0 keeps it.",
                 new AcceptableValueRange<float>(0f, VrCamera.VrFarClipPolicy.Maximum)));
         VrZoomMagnification = config.Bind("VR View", "Zoom Magnification", 2.5f,
-            new ConfigDescription("Magnification while holding the VR Zoom view button (2.5x matches the game's 20-degree cockpit zoom).",
-                new AcceptableValueRange<float>(1.5f, 4.0f)));
+            new ConfigDescription("Magnification while holding the VR Zoom view button (capped at 2.5x to match the game's native 20-degree cockpit zoom).",
+                new AcceptableValueRange<float>(1.5f, 2.5f)));
         // Renamed from "Game Anti-Aliasing" (on by default in a 0.4.8.33 test
         // build) so a saved true value from that build cannot keep it on.
         VrGameAntialiasing = config.Bind("VR View", "Game SMAA (Costly)", false,
@@ -78,7 +78,7 @@ public class ModConfiguration
         HalfRateCockpitScreens = config.Bind("VR Performance", "Half-Rate Cockpit Screens", true,
             "Alternate updating the cockpit's tactical screen and target camera across frames instead of rendering both every frame. Turn off if either screen looks choppy.");
         HideDistantCloudsInVr = config.Bind("VR View", "Hide Distant Cloud Banks", true,
-            "Hide the game's ring of distant cloud meshes (10-40 km out, shown when weather coverage is above 10%, as on most multiplayer servers) while in VR, where it appears as a grey wall around the horizon. Nearby clouds and the cloud layer are unchanged.");
+            "Hide the game's ring of distant cloud meshes (10-40 km out) while in VR during single-player sessions, where it appears as a grey wall around the horizon. Inactive in multiplayer for weather parity; nearby clouds and the cloud layer are unchanged.");
         TargetCue = config.Bind("VR HUD", "Target Aim Cue", global::NOVR.MotionControls.TargetCueMode.Context,
             "Context shows the look-direction cue only near a selectable target that is not already in your target list. Pressing Select over empty space does not show it. Always keeps it visible during cockpit flight; Off hides it. Brightness follows the HUD instruments. Target diamonds and weapon sights are unchanged.");
         LookCue = new MotionControls.GazeCueSettings(config);

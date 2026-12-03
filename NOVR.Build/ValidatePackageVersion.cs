@@ -24,10 +24,12 @@ public sealed class ValidatePackageVersion : Task
                 @"(?s)\[BepInPlugin\(\s*""deltawing\.novr""\s*,\s*""[^""]*""\s*,\s*""([^""]+)""\s*\)\]");
             if (!source.Success) throw new InvalidDataException("Cannot determine NOVRPlugin's declared release version.");
             var declared = Parse(source.Groups[1].Value);
-            var compiledText = ReadPluginVersion();
+            var compiledText = ReadPluginVersion(out var assemblyVersion);
             var compiled = Parse(compiledText);
             if (compiled != declared)
                 throw new InvalidDataException("Staged NOVR.dll version " + compiledText + " does not match NOVRPlugin source version " + source.Groups[1].Value + ". Rebuild before packaging.");
+            if (assemblyVersion != compiled)
+                throw new InvalidDataException("Staged NOVR.dll assembly metadata version " + assemblyVersion + " does not match NOVRPlugin version " + compiledText + ".");
             if (!string.IsNullOrEmpty(RequestedVersion) && Parse(RequestedVersion) != compiled)
                 throw new InvalidDataException("NovrReleaseVersion " + RequestedVersion + " does not match compiled NOVRPlugin version " + compiledText + ".");
             ReleaseVersion = compiledText;
@@ -40,13 +42,16 @@ public sealed class ValidatePackageVersion : Task
         }
     }
 
-    private string ReadPluginVersion()
+    private string ReadPluginVersion(out Version assemblyVersion)
     {
         using (var stream = File.OpenRead(PluginFile))
         using (var pe = new PEReader(stream))
         {
             if (!pe.HasMetadata) throw new InvalidDataException("Staged NOVR.dll has no managed assembly metadata.");
             var reader = pe.GetMetadataReader();
+            var rawAssemblyVersion = reader.GetAssemblyDefinition().Version;
+            assemblyVersion = new Version(rawAssemblyVersion.Major, rawAssemblyVersion.Minor,
+                Math.Max(0, rawAssemblyVersion.Build), Math.Max(0, rawAssemblyVersion.Revision));
             foreach (var handle in reader.TypeDefinitions)
             {
                 var type = reader.GetTypeDefinition(handle);

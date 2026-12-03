@@ -1,0 +1,50 @@
+{
+  "id": "NOVR",
+  "displayName": "NOVR Interactive",
+  "description": "OpenXR VR mod with virtual HOTAS controls, articulated pilot hands, native VR menus, customizable cockpit and wrist HUD widgets, and configurable Steam Frame / Touch bindings.",
+  "tags": [
+    "vr",
+    "QoL"
+  ],
+  "urls": [
+    {
+      "name": "info",
+      "url": "https://github.com/SilentHeron/novr-interactive"
+    }
+  ],
+  "authors": [
+    "SilentHeron",
+    "InfernoSuperNova",
+    "Raicuparta"
+  ],
+  "isClientOrServer": "Client",
+  "githubOwner": "SilentHeron",
+  "githubRepoName": "novr-interactive",
+  "autoUpdateArtifacts": "True",
+  "isAiAssisted": "True",
+  "artifacts": [
+    {
+      "fileName": "NOVR-Interactive-0.4.8.37.zip",
+      "version": "0.4.8.37",
+      "category": "release",
+      "type": "plugin",
+      "gameVersion": "0.34.6",
+      "downloadUrl": "https://github.com/SilentHeron/novr-interactive/releases/download/v0.4.8.37/NOVR-Interactive-0.4.8.37.zip",
+      "hash": "sha256:3d8cc0d8ec6cd637b4cfd9113837ecac7e9593ae663629ab349b5acb6cec11e4",
+      "incompatibilities": [
+        {
+          "id": "uuvr",
+          "version": "0.4.0"
+        },
+        {
+          "id": "NOVRMod",
+          "version": "1.35"
+        },
+        {
+          "id": "NuclearOptionVRFix",
+          "version": "1.0"
+        }
+      ]
+    }
+  ]
+}

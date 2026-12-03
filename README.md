@@ -14,7 +14,7 @@ An experimental OpenXR VR mod for [Nuclear Option](https://store.steampowered.co
 
 ## Overview
 
-- **Latest release:** **0.4.8.36** (experimental) — [Release notes](docs/RELEASE_0.4.8.36.md)
+- **Latest release:** **0.4.8.37** (experimental) — [Release notes](docs/RELEASE_0.4.8.37.md)
 - **Game version:** Targets Nuclear Option **0.34.6** (with runtime compatibility fallbacks for **0.34.2+**)
 - **VR runtime:** PC VR via **OpenXR** on DirectX 11 (Windows native and Linux via Proton/DXVK)
 - **Tested headsets:** Valve Steam Frame and Meta Quest 3 (via SteamVR / Steam Link), plus standard OpenXR Touch and motion controllers
@@ -49,7 +49,7 @@ Download **`NOVR.Installer-Win.exe`** (Windows) or **`NOVR.Installer-Linux`** (L
 
 1. Close Nuclear Option. In Steam, right-click **Nuclear Option → Manage → Browse local files** to open the directory containing `NuclearOption.exe`.
 2. Download **BepInEx 5 for Windows x64** (`BepInEx_win_x64_5.x.y.zip`) from [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases) and extract its contents into the game folder so `winhttp.dll`, `doorstop_config.ini`, and the `BepInEx/` directory sit directly beside `NuclearOption.exe`.
-3. Download **`NOVR-Interactive-0.4.8.36.zip`** from [Releases](https://github.com/SilentHeron/novr-interactive/releases) and extract its contents into the **`BepInEx/`** folder.
+3. Download **`NOVR-Interactive-0.4.8.37.zip`** from [Releases](https://github.com/SilentHeron/novr-interactive/releases) and extract its contents into the **`BepInEx/`** folder.
 4. Confirm both folders exist:
    - `BepInEx/plugins/NOVR/NOVR.dll`
    - `BepInEx/patchers/NOVR/NOVR.Patcher.dll`
@@ -123,7 +123,7 @@ Defaults assume **right-handed flight stick** (throttle/collective on left). Ena
 - **Grabbing Handles:** A white outline highlights virtual handles within grab range (15 cm default). Squeeze **Grip** to hold, or switch stick/throttle independently between **Hold** and **Toggle** grip modes under **View → Flight controls**.
 - **Auxiliary Controls:** Push the throttle thumbstick forward to extend swept wings or aft to sweep them back. For persistent manual Ibis pusher-fan pitch, turn Flight Assist off (enabling Flight Assist restores automatic control).
 - **Weapons & Gaze Targeting:** Cycling acts on button release; guns, weapon release, countermeasures, and brakes act while held. To fire guns and ordnance with a single trigger, bind **Fire selected weapon** under **View → Controller bindings → Weapons & targets** and leave Guns and Weapon release unassigned. The look-direction cue defaults to Nuclear Option's diamond reticle (with circle, dot, crosshair, and bracket options under **View → Look direction cue**) and supports game-ranked, Nearest, Units-first, or Aircraft-first prioritization.
-- **Physical HOTAS & VR Zoom:** Turn **View → Flight controls → Motion controls** off to fly with physical peripherals while keeping VR HUD widgets. Native **Zoom View**, **Zoom on Boresight**, and the bindable VR **Zoom view** action (**View → Controller bindings → Menu, map & view**, magnification under **VR View → Zoom Magnification**) preserve stereo convergence and HUD alignment.
+- **Physical HOTAS & VR Zoom:** Turn **View → Flight controls → Motion controls** off to fly with physical peripherals while keeping VR HUD widgets. Native **Zoom View**, **Zoom on Boresight**, and the bindable VR **Zoom view** action (**View → Controller bindings → Menu, map & view**, magnification under **VR View → Zoom Magnification**, capped at 2.5× to match vanilla's 20° cockpit zoom) preserve stereo convergence and HUD alignment.
 
 ### Quick Wheel, Views, Map & Menus
 
@@ -143,7 +143,7 @@ Defaults assume **right-handed flight stick** (throttle/collective on left). Ena
 - **Share Eye Shadows *(On by default)*:** Renders the directional sun shadow map once per frame and shares it across both eyes. Toggle off if you notice single-eye shadow artifacts.
 - **Half-Rate Screens *(On by default)*:** Alternates cockpit tactical map and target camera updates on even/odd frames to cut render-target overhead in half.
 - **Image Quality Enhancements *(On by default)*:** Applies sky/haze gradient dithering, removes resting vignette darkening (preserving G-force tunnel vision), enables mipmaps + anisotropic filtering on cockpit displays, and maintains a mipmapped terrain texture for zoomed-out minimaps.
-- **Horizon & Cloud Fixes:** Extends the VR camera far clip plane from 80 km to **250 km** (configurable via **VR View → Far Clip Distance**) while locking foliage detail centers to aircraft heading, and hides flat distant horizon cloud walls by default (**Hide distant cloud banks**).
+- **Horizon & Cloud Fixes:** Extends the VR camera far clip plane from 80 km to **250 km** (configurable via **VR View → Far Clip Distance**) while locking foliage detail centers to aircraft heading, and hides flat distant horizon cloud walls by default in single-player sessions (**Hide distant cloud banks**, automatically inactive in multiplayer to preserve PvP weather parity).
 - **Game Graphics & HUD Scaling:** Adjust tree distance, shadow quality, and cloud detail live in VR. Under **View → HUD & markers → Symbols**, target markers and reticles scale alongside **Flight HUD Scale**.
 - **Experimental Foveated Rendering *(Windows D3D11 + NVIDIA)*:** Variable-rate peripheral shading under **View → VR performance → Foveated rendering**, supporting fixed presets and OpenXR eye-gaze tracking (including Steam Frame) with automatic fixed fallback. See [PC Foveated Rendering Details](docs/PC_FOVEATION.md).
 
@@ -151,7 +151,7 @@ Defaults assume **right-handed flight stick** (throttle/collective on left). Ena
 
 If your headset or OpenXR runtime is not ready at launch, NOVR displays a status notice on the desktop window and retries three times during the first minute. Press **F11** at any time to retry OpenXR initialization without restarting, or click **Restart without VR**. If Nuclear Option updates ahead of the targeted game build, **View → VR performance** reports any skipped optional patches while keeping core VR functionality running.
 
-**Further Reading:** [Controller Bindings Reference](docs/CONTROLLER_BINDINGS.md) · [Steam Frame & Troubleshooting](docs/STEAM_FRAME.md) · [PC Foveation Guide](docs/PC_FOVEATION.md) · [0.4.8.36 Release Notes](docs/RELEASE_0.4.8.36.md)
+**Further Reading:** [Controller Bindings Reference](docs/CONTROLLER_BINDINGS.md) · [Steam Frame & Troubleshooting](docs/STEAM_FRAME.md) · [PC Foveation Guide](docs/PC_FOVEATION.md) · [0.4.8.37 Release Notes](docs/RELEASE_0.4.8.37.md)
 
 ---
 

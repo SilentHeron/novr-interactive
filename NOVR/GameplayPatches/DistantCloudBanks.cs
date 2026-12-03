@@ -21,10 +21,13 @@ internal static class DistantCloudBanks
 
     internal static bool HideInVr => ModConfiguration.Instance.HideDistantCloudsInVr.Value;
 
+    // Preserve identical cloud rendering in multiplayer sessions for PvP fairness.
+    private static bool AllowedInCurrentSession => GameManager.gameState != GameState.Multiplayer;
+
     [HarmonyPostfix]
     private static void Postfix(CloudLayer __instance)
     {
-        if (!XRSettings.enabled || !HideInVr)
+        if (!XRSettings.enabled || !HideInVr || !AllowedInCurrentSession)
             return;
         var system = DistantClouds(__instance);
         if (system != null && system.gameObject.activeSelf)

@@ -21,7 +21,7 @@ internal sealed partial class WristMenu
         Section(parent, "Scenery", -90);
         Setting(parent, "Hide distant cloud banks", () => GameplayPatches.DistantCloudBanks.HideInVr,
             GameplayPatches.DistantCloudBanks.SetHideInVr, 0, -137);
-        Note(parent, "None of these costs frame rate.\nSwitch one off if it looks wrong in your headset.", -195, 52);
+        Note(parent, "Distant clouds apply in single player only.\nSwitch any option off if it looks wrong in VR.", -195, 52);
         return page;
     }
 }

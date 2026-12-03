@@ -6,7 +6,8 @@ internal static class VrZoomMath
 {
     internal const float DefaultMagnification = 2.5f;
     internal const float MinMagnification = 1.5f;
-    internal const float MaxMagnification = 4.0f;
+    // Capped at vanilla Nuclear Option's 20-degree cockpit zoom ceiling for multiplayer parity.
+    internal const float MaxMagnification = 2.5f;
     internal const float HardMaxZoom = 6.0f;
 
     internal struct Mat4

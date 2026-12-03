@@ -111,11 +111,13 @@ with tempfile.TemporaryDirectory(prefix="novr-build-check-") as directory:
     patcher.parent.mkdir(parents=True)
     patcher.write_bytes(b"fixture-patcher")
 
-    def compile_plugin(version):
+    def compile_plugin(version, assembly_version=None):
+        asm_ver = assembly_version if assembly_version is not None else version
         (fake / "NOVR/Plugin.cs").write_text('''namespace NOVR {
           [BepInEx.BepInPlugin("deltawing.novr", "NOVR Interactive", "''' + version + '''")]
           public sealed class NOVRPlugin {} }''')
-        subprocess.run([dotnet, "build", str(fake / "NOVR/NOVR.csproj"), "-c", "Release", "-v:q"], check=True)
+        subprocess.run([dotnet, "build", str(fake / "NOVR/NOVR.csproj"), "-c", "Release",
+                        f"-p:AssemblyVersion={asm_ver}", f"-p:FileVersion={asm_ver}", "-v:q"], check=True)
         shutil.copyfile(fake / "NOVR/bin/Release/net10.0/NOVR.dll", plugin)
 
     compile_plugin(declared)
@@ -392,6 +394,8 @@ with tempfile.TemporaryDirectory(prefix="novr-build-check-") as directory:
     plugin.write_bytes(b"not-an-assembly")
     package_rejected("invalid plugin metadata")
     plugin.write_bytes(compiled)
+    compile_plugin(declared, "0.0.0.0")
+    package_rejected("mismatched CLR assembly metadata version")
     compile_plugin("0.0.1")
     package_rejected("stale compiled plugin despite current version.txt")
     package_rejected("stale compiled plugin even with matching stale override", "0.0.1")

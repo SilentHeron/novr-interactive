@@ -7,6 +7,9 @@ using System.Reflection;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
+[assembly: AssemblyVersion("0.4.8.37")]
+[assembly: AssemblyFileVersion("0.4.8.37")]
+
 public class Patcher
 {
     private static readonly HashSet<string> LegacyVrPluginNames = new(StringComparer.OrdinalIgnoreCase)
