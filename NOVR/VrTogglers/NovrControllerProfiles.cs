@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using UnityEngine.InputSystem.Layouts;
+using UnityEngine.InputSystem.XR;
 using UnityEngine.XR.OpenXR.Features;
 using UnityEngine.XR.OpenXR.Features.Interactions;
 
@@ -15,6 +17,8 @@ public static class NovrControllerProfiles
     private static readonly FieldInfo CompanyField = RequireField(typeof(OpenXRFeature), "company");
     private static readonly FieldInfo ExtensionsField = RequireField(typeof(OpenXRFeature), "openxrExtensionStrings");
     private static readonly FieldInfo RequiredField = RequireField(typeof(OpenXRFeature), "required");
+    private static readonly MethodInfo? RegisterDeviceLayoutMethod =
+        typeof(OpenXRInteractionFeature).GetMethod("RegisterDeviceLayout", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
     // NOVR creates its loader at runtime, without Unity's serialized XR settings asset.
     // Register input profiles before loader initialization, or only the HMD is exposed.
@@ -40,6 +44,51 @@ public static class NovrControllerProfiles
         TryAddOptional(() => AddEyeGaze(profiles));
 
         FeaturesField.SetValue(settings, profiles.ToArray());
+        EnsureInputSystemLayouts(profiles);
+    }
+
+    // Upstream Unity.XR.OpenXR builds without ENABLE_INPUT_SYSTEM skip
+    // OpenXRInput.RegisterLayouts(), leaving Haptic/Pose and interaction device
+    // layouts unregistered. Register them explicitly before initializing the loader.
+    private static void EnsureInputSystemLayouts(List<OpenXRFeature> profiles)
+    {
+        TryAddOptional(RegisterHapticLayout);
+        TryAddOptional(RegisterPoseLayout);
+        TryAddOptional(RegisterHmdLayout);
+        if (RegisterDeviceLayoutMethod == null)
+            return;
+        for (var i = 0; i < profiles.Count; i++)
+        {
+            if (profiles[i] is OpenXRInteractionFeature interaction)
+                TryAddOptional(() => RegisterDeviceLayoutMethod.Invoke(interaction, null));
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void RegisterHapticLayout()
+    {
+        UnityEngine.InputSystem.InputSystem.RegisterLayout(typeof(UnityEngine.XR.OpenXR.Input.HapticControl), "Haptic");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void RegisterPoseLayout()
+    {
+#pragma warning disable CS0618
+        UnityEngine.InputSystem.InputSystem.RegisterLayout(typeof(UnityEngine.XR.OpenXR.Input.PoseControl), "Pose");
+#pragma warning restore CS0618
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void RegisterHmdLayout()
+    {
+        var hmdType = typeof(OpenXRSettings).Assembly.GetType("UnityEngine.XR.OpenXR.Input.OpenXRHmd", throwOnError: false);
+        if (hmdType == null)
+            return;
+        UnityEngine.InputSystem.InputSystem.RegisterLayout(hmdType,
+            matches: new InputDeviceMatcher()
+                .WithInterface(XRUtilities.InterfaceMatchAnyVersion)
+                .WithProduct("Head Tracking - OpenXR")
+                .WithManufacturer("OpenXR"));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -79,7 +128,7 @@ public static class NovrControllerProfiles
         {
             add();
         }
-        catch (Exception error) when (error is TypeLoadException or MissingMemberException)
+        catch (Exception error) when (error is TypeLoadException or MissingMemberException or TargetInvocationException)
         {
         }
     }

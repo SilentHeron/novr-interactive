@@ -70,8 +70,31 @@ namespace UnityEngine.InputSystem.Controls
         public int Value; public int ReadValue() => Value;
     }
 }
+namespace UnityEngine.InputSystem
+{
+    public static class InputSystem
+    {
+        public static readonly List<(Type Type, string? Name, Layouts.InputDeviceMatcher? Matches)> RegisteredLayouts = new();
+        public static void RegisterLayout(Type type, string? name = null, Layouts.InputDeviceMatcher? matches = null) =>
+            RegisteredLayouts.Add((type, name, matches));
+    }
+}
+namespace UnityEngine.InputSystem.Layouts
+{
+    public struct InputDeviceMatcher
+    {
+        public string? InterfaceName, ProductName, ManufacturerName;
+        public InputDeviceMatcher WithInterface(string pattern, bool supportRegex = true) { InterfaceName = pattern; return this; }
+        public InputDeviceMatcher WithProduct(string pattern, bool supportRegex = true) { ProductName = pattern; return this; }
+        public InputDeviceMatcher WithManufacturer(string pattern, bool supportRegex = true) { ManufacturerName = pattern; return this; }
+    }
+}
 namespace UnityEngine.InputSystem.XR
 {
+    public static class XRUtilities
+    {
+        public const string InterfaceMatchAnyVersion = "^(XRInput)";
+    }
     public class XRController
     {
         public static XRController? leftHand, rightHand;
@@ -142,6 +165,12 @@ namespace UnityEngine.XR
 }
 namespace UnityEngine.XR.OpenXR.Input
 {
+    public class HapticControl
+    {
+    }
+    public class OpenXRHmd
+    {
+    }
     public class PoseControl
     {
         public readonly UnityEngine.InputSystem.Controls.ButtonControl isTracked = new();
@@ -186,6 +215,8 @@ namespace UnityEngine.XR.OpenXR.Features
     }
     public class OpenXRInteractionFeature : OpenXRFeature
     {
+        public int DeviceLayoutRegistrations;
+        protected virtual void RegisterDeviceLayout() => DeviceLayoutRegistrations++;
     }
 }
 namespace UnityEngine.XR.OpenXR.Features.Interactions

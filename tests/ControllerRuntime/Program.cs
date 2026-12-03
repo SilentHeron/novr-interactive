@@ -147,6 +147,7 @@ XRController.leftHand = null;
 yes(TrackedControllers.Profile(true) == ControllerHardwareProfile.Unknown);
 
 var settings = new OpenXRSettings();
+UnityEngine.InputSystem.InputSystem.RegisteredLayouts.Clear();
 settings.EnableNovrControllerProfiles();
 var existingGaze = settings.features.Single(f => f is EyeGazeInteraction);
 yes(existingGaze.enabled && !existingGaze.required && existingGaze.openxrExtensionStrings == EyeGazeInteraction.extensionString);
@@ -158,6 +159,10 @@ yes(settings.features.Single(f => f is MetaQuestTouchPlusControllerProfile).open
 yes(settings.features.Single(f => f is MetaQuestTouchProControllerProfile).openxrExtensionStrings == "XR_FB_touch_controller_pro");
 yes(existingFrame.openxrExtensionStrings == "XR_VALVE_frame_controller_interaction" && settings.features.All(f => f.enabled));
 yes(settings.features.Count(f => f is EyeGazeInteraction) == 1 && settings.features.Contains(existingGaze));
+yes(UnityEngine.InputSystem.InputSystem.RegisteredLayouts.Any(l => l.Type == typeof(UnityEngine.XR.OpenXR.Input.HapticControl) && l.Name == "Haptic"));
+yes(UnityEngine.InputSystem.InputSystem.RegisteredLayouts.Any(l => l.Type == typeof(UnityEngine.XR.OpenXR.Input.PoseControl) && l.Name == "Pose"));
+yes(UnityEngine.InputSystem.InputSystem.RegisteredLayouts.Any(l => l.Type == typeof(UnityEngine.XR.OpenXR.Input.OpenXRHmd) && l.Matches?.ProductName == "Head Tracking - OpenXR"));
+yes(((UnityEngine.XR.OpenXR.Features.OpenXRInteractionFeature)existingFrame).DeviceLayoutRegistrations == 2);
 
 // Production report updates once at startup, then only while its page is open.
 var performance = new PcVrCapabilities();
