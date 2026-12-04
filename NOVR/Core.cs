@@ -156,7 +156,10 @@ public class Core : MonoBehaviour
         {
             _vrStartupBlocked = true;
             var setupReason = _vrTogglerManager.LastFailure ?? "NOVR's OpenXR runtime files are missing or mismatched.";
-            Debug.LogWarning("[NOVR] VR did not start: " + setupReason);
+            if (_vrTogglerManager.LastException != null)
+                Debug.LogError("[NOVR] VR did not start: " + setupReason + "\n" + _vrTogglerManager.LastException);
+            else
+                Debug.LogWarning("[NOVR] VR did not start: " + setupReason);
             if (_vrNotice != null)
                 _vrNotice.Show(setupReason, -1f, retryable: false);
             return;

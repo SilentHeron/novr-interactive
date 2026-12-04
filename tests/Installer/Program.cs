@@ -153,6 +153,69 @@ try
     Check(!Directory.Exists(Path.Combine(game.BepInExDir, ".novr-update")), "successful transaction cleaned up");
     Check(File.ReadAllText(game.VersionFile) == "0.4.7.3", "committed version metadata matches package");
 
+    // Direct CopyToGame deployment + duplicate NOVR plugin folder/loose DLL cleanup + VDF/FindGame preference.
+    {
+        var fullPayloadZip = Path.Combine(root, "full-payload.zip");
+        using (var archive = ZipFile.Open(fullPayloadZip, ZipArchiveMode.Create))
+        {
+            foreach (var (file, content) in new[]
+            {
+                ("plugins/NOVR/NOVR.dll", "payload-plugin"),
+                ("plugins/NOVR/version.txt", "0.4.8.39"),
+                ("patchers/NOVR/NOVR.Patcher.dll", "payload-patcher"),
+                ("patchers/NOVR/CopyToGame/Data/Managed/Unity.XR.Management.dll", "payload-mgmt"),
+                ("patchers/NOVR/CopyToGame/Data/Managed/Unity.XR.OpenXR.dll", "payload-openxr"),
+                ("patchers/NOVR/CopyToGame/Plugins/x64/UnityOpenXR.dll", "payload-unity-openxr"),
+                ("patchers/NOVR/CopyToGame/Plugins/x64/openxr_loader.dll", "payload-loader"),
+                ("patchers/NOVR/CopyToGame/Data/UnitySubsystems/UnityOpenXR/UnitySubsystemsManifest.json", "payload-manifest")
+            })
+            {
+                using var writer = new StreamWriter(archive.CreateEntry(file).Open());
+                writer.Write(content);
+            }
+        }
+
+        var coexisting = FixtureGame(root, "nomm-coexisting");
+        var coexistingData = Path.Combine(coexisting.GameDir, "NuclearOption_Data");
+        Directory.CreateDirectory(Path.Combine(coexistingData, "Managed"));
+        File.WriteAllText(Path.Combine(coexistingData, "Managed", "Unity.XR.OpenXR.dll"), "mismatched-stale-openxr");
+        var nommDuplicateDir = Path.Combine(coexisting.BepInExDir, "plugins", "NOVR Interactive", "plugins", "NOVR");
+        Directory.CreateDirectory(nommDuplicateDir);
+        File.WriteAllText(Path.Combine(nommDuplicateDir, "NOVR.dll"), "stale-nomm-novr");
+        File.WriteAllText(Path.Combine(coexisting.BepInExDir, "plugins", "NOVR.dll"), "loose-novr");
+        Directory.CreateDirectory(Path.Combine(coexisting.BepInExDir, "disabledPlugins", "NOVR"));
+        File.WriteAllText(Path.Combine(coexisting.BepInExDir, "disabledPlugins", "NOVR", "NOVR.dll"), "disabled-novr");
+
+        Directory.CreateDirectory(Path.Combine(coexisting.BepInExDir, "disabledPlugins", "NOVR Interactive"));
+        File.WriteAllText(Path.Combine(coexisting.BepInExDir, "disabledPlugins", "NOVR Interactive", "NOVR.dll"), "disabled-nomm-novr");
+        Directory.CreateDirectory(Path.Combine(coexistingData, "Plugins", "x86_64"));
+        File.WriteAllText(Path.Combine(coexistingData, "Plugins", "x86_64", "openvr_api.dll"), "legacy-openvr");
+
+        await installer.InstallOrUpdateNovrAsync(coexisting, fullPayloadZip, "0.4.8.39", messages, default);
+        Check(File.ReadAllText(Path.Combine(coexistingData, "Managed", "Unity.XR.OpenXR.dll")) == "payload-openxr" &&
+              File.ReadAllText(Path.Combine(coexistingData, "Managed", "Unity.XR.Management.dll")) == "payload-mgmt" &&
+              File.ReadAllText(Path.Combine(coexistingData, "Plugins", "openxr_loader.dll")) == "payload-loader" &&
+              File.ReadAllText(Path.Combine(coexistingData, "Plugins", "UnityOpenXR.dll")) == "payload-unity-openxr" &&
+              File.ReadAllText(Path.Combine(coexistingData, "UnitySubsystems", "UnityOpenXR", "UnitySubsystemsManifest.json")) == "payload-manifest" &&
+              !File.Exists(Path.Combine(coexistingData, "Plugins", "x86_64", "openvr_api.dll")),
+            "installer deploys CopyToGame payload directly into NuclearOption_Data while game is closed");
+        Check(!Directory.Exists(Path.Combine(coexisting.BepInExDir, "plugins", "NOVR Interactive")) &&
+              !File.Exists(Path.Combine(coexisting.BepInExDir, "plugins", "NOVR.dll")) &&
+              !Directory.Exists(Path.Combine(coexisting.BepInExDir, "disabledPlugins", "NOVR")) &&
+              !Directory.Exists(Path.Combine(coexisting.BepInExDir, "disabledPlugins", "NOVR Interactive")) &&
+              File.ReadAllText(Path.Combine(coexisting.BepInExDir, "plugins", "AnotherMod", "Other.dll")) == "other mod",
+            "installer removes duplicate NOMM/loose/disabled NOVR copies while preserving unrelated mods");
+
+        var fakeSteam = Path.Combine(root, "fake-steam");
+        Directory.CreateDirectory(Path.Combine(fakeSteam, "steamapps"));
+        var secondaryLib = Path.Combine(root, "secondary-steam-lib");
+        File.WriteAllText(Path.Combine(fakeSteam, "steamapps", "libraryfolders.vdf"),
+            "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"" + secondaryLib.Replace(@"\", @"\\") + "\"\n\t}\n}\n");
+        var parsedLibs = GameLocator.ReadSteamLibraryFolders(fakeSteam);
+        Check(parsedLibs.Count == 1 && Path.GetFullPath(parsedLibs[0]) == Path.GetFullPath(secondaryLib),
+            "GameLocator parses secondary Steam library paths from libraryfolders.vdf");
+    }
+
     var broken = FixtureGame(root, "failed-second-swap");
     var sabotage = new ImmediateProgress(message =>
     {

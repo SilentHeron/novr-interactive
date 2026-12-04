@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 #if !NOVR_PORTABLE_TEST
 using BepInEx;
 using UnityEngine;
@@ -62,31 +63,22 @@ internal static class XrPayloadBootstrap
     internal static bool Prepare()
     {
         BlockingMessage = null;
-        string? exePath;
-        try
-        {
-            using var process = Process.GetCurrentProcess();
-            exePath = process.MainModule?.FileName;
-        }
-        catch (Exception error)
-        {
-            Debug.LogWarning("[NOVR] Could not inspect current process for XR payload check: " + error.Message);
-            return true;
-        }
-        if (string.IsNullOrEmpty(exePath))
+        var gameDataDir = ResolveGameDataDir(NOVRPlugin.ModFolderPath);
+        if (gameDataDir == null || gameDataDir.Length == 0)
             return true;
 
-        var gameDir = Path.GetDirectoryName(exePath);
-        var gameName = Path.GetFileNameWithoutExtension(exePath);
-        if (string.IsNullOrEmpty(gameDir) || string.IsNullOrEmpty(gameName))
-            return true;
-
-        var gameDataDir = Path.Combine(gameDir, gameName + "_Data");
         var bepInExDir = ResolveBepInExRoot(NOVRPlugin.ModFolderPath);
-        var result = EnsureInstalled(NOVRPlugin.ModFolderPath, gameDataDir, bepInExDir, IntPtr.Size == 8, Debug.Log);
+        var alreadyLoadedManaged = IsAnyOwnedAssemblyLoaded();
+        var result = EnsureInstalled(NOVRPlugin.ModFolderPath, gameDataDir, bepInExDir, IntPtr.Size == 8, Debug.Log, alreadyLoadedManaged);
         switch (result.Status)
         {
             case XrPayloadBootstrapStatus.Ready:
+                if (!VerifyRuntimeAssemblies(gameDataDir, out var verifyMessage))
+                {
+                    BlockingMessage = verifyMessage;
+                    Debug.LogError("[NOVR] " + verifyMessage);
+                    return false;
+                }
                 return true;
             case XrPayloadBootstrapStatus.RestartRequired:
                 if (!D3D11Startup.WasRetried && TryRelaunchOnce())
@@ -99,6 +91,159 @@ internal static class XrPayloadBootstrap
                 Debug.LogError("[NOVR] " + result.Message);
                 return false;
         }
+    }
+
+    private static string? ResolveGameDataDir(string modFolder)
+    {
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            var exePath = process.MainModule?.FileName;
+            var fromExe = TryDataDirFromExecutable(exePath);
+            if (fromExe != null)
+                return fromExe;
+        }
+        catch (Exception error)
+        {
+            Debug.LogWarning("[NOVR] Could not inspect current process for XR payload check: " + error.Message);
+        }
+
+        try
+        {
+            var fromBepInExExe = TryDataDirFromExecutable(Paths.ExecutablePath);
+            if (fromBepInExExe != null)
+                return fromBepInExExe;
+
+            if (!string.IsNullOrEmpty(Paths.GameRootPath))
+            {
+                var candidate = Path.Combine(Paths.GameRootPath, "NuclearOption_Data");
+                if (Directory.Exists(candidate))
+                    return candidate;
+            }
+        }
+        catch
+        {
+        }
+
+        var bepRoot = FindBepInExRootFromPath(modFolder);
+        if (!string.IsNullOrEmpty(bepRoot))
+        {
+            var gameRoot = Path.GetDirectoryName(bepRoot);
+            if (!string.IsNullOrEmpty(gameRoot))
+            {
+                var candidate = Path.Combine(gameRoot, "NuclearOption_Data");
+                if (Directory.Exists(candidate))
+                    return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? TryDataDirFromExecutable(string? exePath)
+    {
+        if (string.IsNullOrEmpty(exePath))
+            return null;
+        var gameDir = Path.GetDirectoryName(exePath);
+        var gameName = Path.GetFileNameWithoutExtension(exePath);
+        if (string.IsNullOrEmpty(gameDir) || string.IsNullOrEmpty(gameName))
+            return null;
+        var dataDir = Path.Combine(gameDir, gameName + "_Data");
+        return Directory.Exists(dataDir) ? dataDir : null;
+    }
+
+    private static bool IsAnyOwnedAssemblyLoaded()
+    {
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            var name = assembly.GetName().Name;
+            if (string.Equals(name, "Unity.XR.OpenXR", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "Unity.XR.Management", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool VerifyRuntimeAssemblies(string gameDataDir, out string? failureMessage)
+    {
+        var managedDir = Path.Combine(gameDataDir, "Managed");
+        var gameDir = Path.GetDirectoryName(gameDataDir) ?? gameDataDir;
+        var checks = new (string AssemblyName, string[] RequiredTypes)[]
+        {
+            ("Unity.XR.Management", new[]
+            {
+                "UnityEngine.XR.Management.XRGeneralSettings",
+                "UnityEngine.XR.Management.XRManagerSettings",
+                "UnityEngine.XR.Management.XRLoader"
+            }),
+            ("Unity.XR.OpenXR", new[]
+            {
+                "UnityEngine.XR.OpenXR.OpenXRSettings",
+                "UnityEngine.XR.OpenXR.OpenXRLoader",
+                "UnityEngine.XR.OpenXR.OpenXRUtility",
+                "UnityEngine.XR.OpenXR.Features.OpenXRInteractionFeature",
+                "UnityEngine.XR.OpenXR.Input.PoseControl"
+            })
+        };
+
+        foreach (var (assemblyName, requiredTypes) in checks)
+        {
+            Assembly? loaded = null;
+            foreach (var existing in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (string.Equals(existing.GetName().Name, assemblyName, StringComparison.OrdinalIgnoreCase))
+                {
+                    loaded = existing;
+                    break;
+                }
+            }
+
+            var expectedPath = Path.Combine(managedDir, assemblyName + ".dll");
+            if (loaded == null)
+            {
+                try
+                {
+                    loaded = Assembly.Load(assemblyName);
+                }
+                catch (FileNotFoundException) when (File.Exists(expectedPath))
+                {
+                    loaded = Assembly.LoadFrom(expectedPath);
+                }
+                catch (Exception error)
+                {
+                    failureMessage = "NOVR could not load " + assemblyName + ".dll from " + managedDir + " (" +
+                                     error.GetType().Name + ": " + error.Message + "). Close the game and run NOVR.Installer on " +
+                                     gameDir + ", or extract both plugins/NOVR and patchers/NOVR into BepInEx.";
+                    return false;
+                }
+            }
+
+            foreach (var typeName in requiredTypes)
+            {
+                Type? resolved = null;
+                try
+                {
+                    resolved = loaded.GetType(typeName, throwOnError: false);
+                }
+                catch
+                {
+                }
+
+                if (resolved == null)
+                {
+                    var loadedFrom = string.IsNullOrEmpty(loaded.Location) ? expectedPath : loaded.Location;
+                    failureMessage = "NOVR's OpenXR runtime assembly (" + loadedFrom + ") is missing expected type '" +
+                                     typeName + "'. Close the game and run NOVR.Installer on " + gameDir +
+                                     ", or extract both plugins/NOVR and patchers/NOVR into BepInEx.";
+                    return false;
+                }
+            }
+        }
+
+        failureMessage = null;
+        return true;
     }
 
     private static string? ResolveBepInExRoot(string modFolder)
@@ -184,7 +329,8 @@ internal static class XrPayloadBootstrap
         string gameDataDir,
         string? bepInExDir,
         bool is64Bit,
-        Action<string> log)
+        Action<string> log,
+        bool managedAlreadyLoaded = false)
     {
         var arch = is64Bit ? "x64" : "x86";
         var sourceCopyToGame = FindCopyToGameSource(modFolder, bepInExDir, is64Bit);
@@ -238,7 +384,7 @@ internal static class XrPayloadBootstrap
             log($"[NOVR] Installed OpenXR runtime payload from {sourceCopyToGame} (nativeUpdated={copiedNative}, managedUpdated={copiedManaged}).");
 
         var syncedPatcher = SyncPatcherPayload(sourceCopyToGame, bepInExDir, log);
-        if (copiedNative)
+        if (copiedNative || (copiedManaged && managedAlreadyLoaded))
             return new XrPayloadBootstrapResult(XrPayloadBootstrapStatus.RestartRequired, null, copiedNative, copiedManaged, syncedPatcher);
 
         return new XrPayloadBootstrapResult(XrPayloadBootstrapStatus.Ready, null, copiedNative, copiedManaged, syncedPatcher);

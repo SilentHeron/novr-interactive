@@ -29,15 +29,15 @@ public static class NovrControllerProfiles
         var existing = (OpenXRFeature[]?)FeaturesField.GetValue(settings);
         var profiles = existing != null ? new List<OpenXRFeature>(existing) : new List<OpenXRFeature>();
 
-        AddProfile<OculusTouchControllerProfile>(profiles, OculusTouchControllerProfile.featureId);
+        TryAddOptional(() => AddOculusTouch(profiles));
         // Standard Touch remains available on SteamVR. These optional profiles
         // use their existing OnInstanceCreate extension guards, so a runtime
         // without Plus/Pro support simply keeps the standard Touch bindings.
         TryAddOptional(() => AddQuestPlus(profiles));
         TryAddOptional(() => AddQuestPro(profiles));
-        AddProfile<ValveIndexControllerProfile>(profiles, ValveIndexControllerProfile.featureId);
-        AddProfile<HTCViveControllerProfile>(profiles, HTCViveControllerProfile.featureId);
-        AddProfile<MicrosoftMotionControllerProfile>(profiles, MicrosoftMotionControllerProfile.featureId);
+        TryAddOptional(() => AddValveIndex(profiles));
+        TryAddOptional(() => AddHtcVive(profiles));
+        TryAddOptional(() => AddMicrosoftMotion(profiles));
         TryAddOptional(() => AddSteamFrame(profiles));
         // Gaze is optional input, independent of the rendering backend. The
         // feature's extension guard leaves unsupported headsets fully usable.
@@ -92,6 +92,12 @@ public static class NovrControllerProfiles
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void AddOculusTouch(List<OpenXRFeature> profiles)
+    {
+        AddProfile<OculusTouchControllerProfile>(profiles, OculusTouchControllerProfile.featureId);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static void AddQuestPlus(List<OpenXRFeature> profiles)
     {
         var feature = AddProfile<MetaQuestTouchPlusControllerProfile>(profiles, MetaQuestTouchPlusControllerProfile.featureId);
@@ -103,6 +109,24 @@ public static class NovrControllerProfiles
     {
         var feature = AddProfile<MetaQuestTouchProControllerProfile>(profiles, MetaQuestTouchProControllerProfile.featureId);
         ExtensionsField.SetValue(feature, "XR_FB_touch_controller_pro");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void AddValveIndex(List<OpenXRFeature> profiles)
+    {
+        AddProfile<ValveIndexControllerProfile>(profiles, ValveIndexControllerProfile.featureId);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void AddHtcVive(List<OpenXRFeature> profiles)
+    {
+        AddProfile<HTCViveControllerProfile>(profiles, HTCViveControllerProfile.featureId);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void AddMicrosoftMotion(List<OpenXRFeature> profiles)
+    {
+        AddProfile<MicrosoftMotionControllerProfile>(profiles, MicrosoftMotionControllerProfile.featureId);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

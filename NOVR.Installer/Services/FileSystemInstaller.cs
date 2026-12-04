@@ -68,6 +68,8 @@ public sealed class FileSystemInstaller
             SwapDirectory(game.PatcherDir, Path.Combine(staged, "patchers", "NOVR"), Path.Combine(transaction, "old-patchers"), journal.HadPatcher);
             // Once committed, cleanup failure must not roll back a successful installation.
             WriteDurableText(Path.Combine(transaction, "committed"), release);
+            DeployXrPayloadIfPresent(game, progress);
+            RemoveDuplicatePluginCopies(game, progress);
         }
         catch (Exception installError)
         {
@@ -227,6 +229,132 @@ public sealed class FileSystemInstaller
         var openXrSubsystemDir = Path.Combine(dataDir, "UnitySubsystems", "UnityOpenXR");
         TryDeleteEmptyDirectory(openXrSubsystemDir);
         TryDeleteEmptyDirectory(Path.Combine(dataDir, "UnitySubsystems"));
+    }
+
+    private static void DeployXrPayloadIfPresent(GameInstallInfo game, IProgress<string> progress)
+    {
+        var copyToGameDir = Path.Combine(game.PatcherDir, "CopyToGame");
+        var dataDir = Path.Combine(game.GameDir, "NuclearOption_Data");
+        if (!Directory.Exists(copyToGameDir) || !Directory.Exists(dataDir))
+            return;
+
+        var mappings = new (string Source, string Target)[]
+        {
+            (Path.Combine(copyToGameDir, "Data", "Managed", "Unity.XR.Management.dll"), Path.Combine(dataDir, "Managed", "Unity.XR.Management.dll")),
+            (Path.Combine(copyToGameDir, "Data", "Managed", "Unity.XR.OpenXR.dll"), Path.Combine(dataDir, "Managed", "Unity.XR.OpenXR.dll")),
+            (Path.Combine(copyToGameDir, "Plugins", "x64", "UnityOpenXR.dll"), Path.Combine(dataDir, "Plugins", "UnityOpenXR.dll")),
+            (Path.Combine(copyToGameDir, "Plugins", "x64", "openxr_loader.dll"), Path.Combine(dataDir, "Plugins", "openxr_loader.dll")),
+            (Path.Combine(copyToGameDir, "Data", "UnitySubsystems", "UnityOpenXR", "UnitySubsystemsManifest.json"),
+                Path.Combine(dataDir, "UnitySubsystems", "UnityOpenXR", "UnitySubsystemsManifest.json"))
+        };
+
+        if (mappings.Any(pair => !File.Exists(pair.Source)))
+            return;
+
+        try
+        {
+            var gamePluginsDir = Path.Combine(dataDir, "Plugins");
+            if (Directory.Exists(gamePluginsDir))
+            {
+                RemoveLegacyNativePlugins(gamePluginsDir);
+            }
+
+            foreach (var (source, target) in mappings)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(source, target, overwrite: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            progress.Report("NOVR installed; OpenXR runtime files will finish updating on next game launch (" + ex.Message + ").");
+        }
+    }
+
+    private static void RemoveDuplicatePluginCopies(GameInstallInfo game, IProgress<string> progress)
+    {
+        var pluginsRoot = Path.Combine(game.BepInExDir, "plugins");
+        if (!Directory.Exists(pluginsRoot))
+            return;
+
+        var canonicalPluginDir = Path.GetFullPath(game.PluginDir);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        try
+        {
+            var looseNovrDll = Path.Combine(pluginsRoot, "NOVR.dll");
+            if (File.Exists(looseNovrDll))
+            {
+                File.Delete(looseNovrDll);
+                progress.Report("Removed duplicate loose BepInEx/plugins/NOVR.dll.");
+            }
+
+            foreach (var subDir in Directory.GetDirectories(pluginsRoot))
+            {
+                var fullSubDir = Path.GetFullPath(subDir);
+                if (string.Equals(fullSubDir, canonicalPluginDir, comparison))
+                    continue;
+                if (new DirectoryInfo(fullSubDir).LinkTarget is not null)
+                    continue;
+
+                var hasDuplicateNovr = Directory
+                    .EnumerateFiles(fullSubDir, "*", SearchOption.AllDirectories)
+                    .Any(file => string.Equals(Path.GetFileName(file), "NOVR.dll", StringComparison.OrdinalIgnoreCase));
+                if (!hasDuplicateNovr)
+                    continue;
+
+                TryDeleteDirectory(fullSubDir);
+                progress.Report("Removed duplicate NOVR plugin folder: " + Path.GetFileName(fullSubDir));
+            }
+
+            var disabledPluginsRoot = Path.Combine(game.BepInExDir, "disabledPlugins");
+            if (Directory.Exists(disabledPluginsRoot))
+            {
+                var looseDisabledNovr = Path.Combine(disabledPluginsRoot, "NOVR.dll");
+                if (File.Exists(looseDisabledNovr))
+                    File.Delete(looseDisabledNovr);
+
+                foreach (var disabledDir in Directory.GetDirectories(disabledPluginsRoot))
+                {
+                    if (new DirectoryInfo(disabledDir).LinkTarget is not null)
+                        continue;
+                    var hasNovr = Directory
+                        .EnumerateFiles(disabledDir, "*", SearchOption.AllDirectories)
+                        .Any(file => string.Equals(Path.GetFileName(file), "NOVR.dll", StringComparison.OrdinalIgnoreCase));
+                    if (hasNovr)
+                        TryDeleteDirectory(disabledDir);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            progress.Report("Could not remove a duplicate NOVR copy in BepInEx/plugins: " + ex.Message);
+        }
+    }
+
+    private static void RemoveLegacyNativePlugins(string gamePluginsDir)
+    {
+        var rootFull = Path.GetFullPath(gamePluginsDir);
+        foreach (var pluginPath in Directory.GetFiles(gamePluginsDir, "*.dll", SearchOption.AllDirectories))
+        {
+            var fileName = Path.GetFileName(pluginPath);
+            if (!fileName.Equals("openvr_api.dll", StringComparison.OrdinalIgnoreCase) &&
+                !fileName.Equals("XRSDKOpenVR.dll", StringComparison.OrdinalIgnoreCase) &&
+                !fileName.Equals("openxr_loader.dll", StringComparison.OrdinalIgnoreCase) &&
+                !fileName.Equals("UnityOpenXR.dll", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var dirFull = Path.GetFullPath(Path.GetDirectoryName(pluginPath)!);
+            var isOwnedRootPlugin = string.Equals(dirFull, rootFull, StringComparison.OrdinalIgnoreCase) &&
+                                    (fileName.Equals("openxr_loader.dll", StringComparison.OrdinalIgnoreCase) ||
+                                     fileName.Equals("UnityOpenXR.dll", StringComparison.OrdinalIgnoreCase));
+            if (isOwnedRootPlugin)
+                continue;
+
+            TryDeleteFile(pluginPath);
+        }
     }
 
     private static void TryDeleteEmptyDirectory(string path)

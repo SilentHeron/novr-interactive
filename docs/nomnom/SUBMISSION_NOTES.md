@@ -15,7 +15,7 @@ NOMNOM's hourly updater (`Get-ModReleaseArtifact.ps1`) selects **`Assets[0]`** (
 ## Reviewer / Security Audit Notes (Copy into PR Description)
 
 - **Source availability & un-obfuscated builds (Policy 1.1 & 2.2):**
-  - `plugins/NOVR/NOVR.dll` and `patchers/NOVR/NOVR.Patcher.dll`: compiled from `NOVR/` and `NOVR.Patcher/` (`0.4.8.37` CLR/Win32 `AssemblyVersion` & `FileVersion` matching `[BepInPlugin]`).
+  - `plugins/NOVR/NOVR.dll` and `patchers/NOVR/NOVR.Patcher.dll`: compiled from `NOVR/` and `NOVR.Patcher/` (`0.4.8.39` CLR/Win32 `AssemblyVersion` & `FileVersion` matching `[BepInPlugin]`).
   - `patchers/NOVR/CopyToGame/Data/Managed/Unity.XR.Management.dll` and `Unity.XR.OpenXR.dll`: compiled from full C# sources in `NOVR.XR.Management/` and `NOVR.XR.OpenXR/`.
   - `plugins/NOVR/Native/NovrFoveation.dll`: optional Windows D3D11 variable-rate shading helper compiled from full C++ source in `native/foveation/` (`native/foveation/build.sh`; `ilspycmd` skips native C++ DLLs as non-managed PE).
   - `openxr_loader.dll` and `UnityOpenXR.dll`: standard Khronos (Apache-2.0) and Unity OpenXR native runtime libraries (same XR runtime role as `uuvr`).

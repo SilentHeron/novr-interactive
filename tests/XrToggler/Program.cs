@@ -191,10 +191,12 @@ Check(!Application.runInBackground && actual.activeLoader == null, "Public manag
 {
     var missingMethod = new VrTogglerManager(new ThrowingToggler(new MissingMethodException("OpenXRSettings.EnableNovrControllerProfiles")));
     Check(missingMethod.IsFatalSetupFailure &&
+          missingMethod.LastException is MissingMethodException &&
           missingMethod.LastFailure != null &&
           missingMethod.LastFailure.Contains("missing or mismatched") &&
+          missingMethod.LastFailure.Contains("EnableNovrControllerProfiles") &&
           missingMethod.LastFailure.Contains("patchers/NOVR"),
-        "MissingMethodException maps to actionable fatal setup failure instead of headset timeout.");
+        "MissingMethodException maps to actionable fatal setup failure with detail and preserves LastException.");
 
     var wrappedMissingFile = new VrTogglerManager(new ThrowingToggler(
         new TypeInitializationException("Xr", new FileNotFoundException("Unity.XR.OpenXR"))));

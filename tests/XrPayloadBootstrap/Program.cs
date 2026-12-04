@@ -101,6 +101,11 @@ try
         Check(result.Status == XrPayloadBootstrapStatus.Ready && !result.CopiedNative && result.CopiedManaged,
             "Managed-only upgrade from upstream NOVR returns Ready without requiring restart.");
         AssertTargetFiles(dataDir, "new", (c, m) => { Check(c, m); return true; });
+
+        WriteFile(Path.Combine(dataDir, "Managed", "Unity.XR.OpenXR.dll"), "openxr-already-loaded-stale");
+        var loadedResult = XrPayloadBootstrap.EnsureInstalled(modDir, dataDir, bepDir, true, logs.Add, managedAlreadyLoaded: true);
+        Check(loadedResult.Status == XrPayloadBootstrapStatus.RestartRequired && !loadedResult.CopiedNative && loadedResult.CopiedManaged,
+            "Managed-only upgrade requests restart when stale XR assembly is already loaded in AppDomain.");
     }
 
     // 4. Legacy VR DLL cleanup in Plugins/x86_64 while preserving current root openxr_loader.dll.

@@ -7,8 +7,8 @@ using System.Reflection;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
-[assembly: AssemblyVersion("0.4.8.38")]
-[assembly: AssemblyFileVersion("0.4.8.38")]
+[assembly: AssemblyVersion("0.4.8.39")]
+[assembly: AssemblyFileVersion("0.4.8.39")]
 
 public class Patcher
 {
