@@ -7,16 +7,16 @@ using NOVR.VrCamera;
 using UnityEngine;
 using UnityEngine.XR;
 
-[assembly: AssemblyVersion("0.4.8.37")]
-[assembly: AssemblyFileVersion("0.4.8.37")]
-[assembly: AssemblyInformationalVersion("0.4.8.37")]
+[assembly: AssemblyVersion("0.4.8.38")]
+[assembly: AssemblyFileVersion("0.4.8.38")]
+[assembly: AssemblyInformationalVersion("0.4.8.38")]
 
 namespace NOVR;
 
 [BepInPlugin(
     "deltawing.novr",
     "NOVR Interactive",
-    "0.4.8.37")]
+    "0.4.8.38")]
 public class NOVRPlugin : BaseUnityPlugin
 {
     public static string ModFolderPath { get; private set; } = string.Empty;

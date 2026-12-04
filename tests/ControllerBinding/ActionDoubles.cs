@@ -97,11 +97,17 @@ public static class GameManager
 [Flags]
 public enum CursorFlags
 {
-    None, GameMenu
+    None = 0,
+    GameMenu = 1,
+    Map = 2,
+    SelectionMenu = 4,
+    Dialogue = 8,
+    Chat = 32,
 }
 public static class CursorManager
 {
     public static CursorFlags Flags;
+    public static CursorFlags GetFlags() => Flags;
     public static bool GetFlag(CursorFlags flag) => (Flags & flag) != 0;
 }
 public enum CameraMode

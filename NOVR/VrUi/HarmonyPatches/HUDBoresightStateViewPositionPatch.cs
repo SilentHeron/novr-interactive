@@ -1,5 +1,6 @@
-using HarmonyLib;
 using System.Collections.Generic;
+using HarmonyLib;
+using NuclearOption.UIStyleSystem;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -31,6 +32,7 @@ internal static class HUDBoresightStateViewPositionPatch
     private static class UpdateWeaponDisplayPatch
     {
         [HarmonyPostfix]
+        [HarmonyPriority(Priority.High)]
         private static void Postfix(global::HUDBoresightState __instance, Aircraft aircraft, List<Unit> targetList)
         {
             var mainCamera = APIBus.MainCamera;
@@ -62,13 +64,16 @@ internal static class HUDBoresightStateViewPositionPatch
                 HideGraphic(boresight, ref _hiddenBoresight);
             }
 
+            var colorTheme = ThemeManager.Active?.ColorTheme;
+            var allClearColor = colorTheme != null ? colorTheme.AllClear : Color.green;
+
             if (targetDesignator != null)
             {
                 targetDesignator.transform.rotation = hudRotation;
                 var designatorAlpha = boresightProjected
                     ? Mathf.Clamp01(Vector3.Distance(targetDesignator.transform.position, boresightHudPosition) * 0.05f - 0.1f)
                     : 1.0f;
-                targetDesignator.color = new Color(0.0f, 1.0f, 0.0f, designatorAlpha);
+                targetDesignator.color = new Color(allClearColor.r, allClearColor.g, allClearColor.b, designatorAlpha);
             }
 
             var flightHud = SceneSingleton<FlightHud>.i;
@@ -78,7 +83,7 @@ internal static class HUDBoresightStateViewPositionPatch
                 var velocityAlpha = boresightProjected
                     ? Mathf.Clamp01(FastMath.Distance(velocityVector.transform.position, boresightHudPosition) * 0.05f - 0.1f)
                     : 1.0f;
-                velocityVector.color = new Color(0.0f, 1.0f, 0.0f, velocityAlpha);
+                velocityVector.color = new Color(allClearColor.r, allClearColor.g, allClearColor.b, velocityAlpha);
             }
 
             if (targetList == null || targetList.Count <= 0)
@@ -165,9 +170,12 @@ internal static class HUDBoresightStateViewPositionPatch
             : hudRotation * Quaternion.Euler(0.0f, 0.0f, angleDegrees);
 
         var magnitude = delta.magnitude;
+        var colorTheme = ThemeManager.Active?.ColorTheme;
+        var allClearColor = colorTheme != null ? colorTheme.AllClear : Color.green;
+        var warningColor = colorTheme != null ? colorTheme.Warning : Color.yellow;
         boresight.color = boresightProjected && FastMath.InRange(projectedHudPosition, boresightHudPosition, 15.0f)
-            ? Color.green
-            : Color.yellow;
+            ? allClearColor
+            : warningColor;
         if (magnitude > 14.0f)
         {
             line.enabled = true;

@@ -324,14 +324,20 @@ internal sealed class ControllerUiPointer
     private static RaycastResult Raycast(Ray ray, Camera camera)
     {
         var best = default(RaycastResult);
+        var vrUiLayer = (int)LayerHelper.GetVrUiLayer();
         foreach (var caster in RaycasterManager.GetRaycasters())
         {
             if (caster is not GraphicRaycaster graphics || !graphics.isActiveAndEnabled)
                 continue;
             var canvas = graphics.GetComponent<Canvas>();
-            if (canvas == null || canvas.renderMode != RenderMode.WorldSpace || canvas.gameObject.layer != (int)LayerHelper.GetVrUiLayer())
+            if (canvas == null || canvas.gameObject.layer != vrUiLayer)
+                continue;
+            var rootCanvas = canvas.rootCanvas != null ? canvas.rootCanvas : canvas;
+            if (rootCanvas.renderMode != RenderMode.WorldSpace || rootCanvas.gameObject.layer != vrUiLayer)
                 continue;
             var eventCamera = graphics.eventCamera ?? camera;
+            var sortingLayer = canvas.overrideSorting ? canvas.sortingLayerID : rootCanvas.sortingLayerID;
+            var sortingOrder = canvas.overrideSorting ? canvas.sortingOrder : rootCanvas.sortingOrder;
             // Unity's IndexedSet implements IList but deliberately throws from
             // GetEnumerator. Match GraphicRaycaster's indexed traversal.
             var registeredGraphics = GraphicRegistry.GetGraphicsForCanvas(canvas);
@@ -356,8 +362,8 @@ internal sealed class ControllerUiPointer
                     worldNormal = -graphic.transform.forward,
                     screenPosition = screen,
                     depth = graphic.depth,
-                    sortingLayer = canvas.sortingLayerID,
-                    sortingOrder = canvas.sortingOrder
+                    sortingLayer = sortingLayer,
+                    sortingOrder = sortingOrder
                 };
                 if (InFront(candidate, best))
                     best = candidate;

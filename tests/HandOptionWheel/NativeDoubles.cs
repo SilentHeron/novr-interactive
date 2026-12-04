@@ -288,10 +288,15 @@ public class RadialMenuAction : UnityEngine.Object
     public bool AllowedOnAircraft(Aircraft aircraft) => Allowed;
     public string DisplayName = "native action";
     public int Hovers, Unhovers, Activations;
+    public Action<Aircraft>? OnTrigger;
     public void Hover() => Hovers++;
     public void UnHover() => Unhovers++;
     public void TriggerAction() => Activations++;
-    public void TriggerAction(Aircraft aircraft) => Activations++;
+    public void TriggerAction(Aircraft aircraft)
+    {
+        Activations++;
+        OnTrigger?.Invoke(aircraft);
+    }
 }
 public class RadialMenuMain : UnityEngine.MonoBehaviour
 {
@@ -302,6 +307,7 @@ public class RadialMenuMain : UnityEngine.MonoBehaviour
         Closed, Main, Weapons
     }
     public UnityEngine.GameObject menuObject = null!, actionsMainContainer = null!, actionsWeaponsContainer = null!, sectorObject = null!;
+    public RadialMenuAction[] actionsMain = Array.Empty<RadialMenuAction>();
     public List<UnityEngine.GameObject> actionObjectsMain = new();
     public List<RadialMenuAction> allowedActionsMain = new(), allowedActionsWeapons = new();
     public RadialMenuType currentState;
@@ -316,6 +322,26 @@ public class RadialMenuMain : UnityEngine.MonoBehaviour
         menuObject.SetActive(true);
         if (FailOpen)
             throw new InvalidOperationException("injected native setup failure");
+        if (actionsMain.Length > 0)
+        {
+            foreach (var existing in actionObjectsMain)
+                if (!ReferenceEquals(existing, sectorObject))
+                    UnityEngine.Object.Destroy(existing);
+            actionObjectsMain.Clear();
+            allowedActionsMain.Clear();
+            var aircraft = GameManager.Aircraft;
+            foreach (var candidate in actionsMain)
+                if (aircraft == null || candidate.AllowedOnAircraft(aircraft))
+                    allowedActionsMain.Add(candidate);
+            for (var i = 0; i < allowedActionsMain.Count; i++)
+            {
+                var icon = new UnityEngine.GameObject("Submenu icon " + i);
+                icon.transform.SetParent(actionsMainContainer.transform, false);
+                var sector = UnityEngine.Object.Instantiate(sectorObject, actionsMainContainer.transform);
+                actionObjectsMain.Add(icon);
+                actionObjectsMain.Add(sector);
+            }
+        }
     }
     public void CloseMenu()
     {

@@ -21,6 +21,8 @@ void Reset()
     typeof(APIBus).GetField("_current", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, null);
     typeof(APIBus).GetField("_previousMainCamera", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, null);
     Camera.main = null;
+    Time.unscaledTime = 0f;
+    UnityEngine.XR.XRSettings.enabled = true;
     Debug.Logs = Debug.Warnings = Debug.Errors = Debug.Exceptions = 0;
 }
 void Disable(APIBus bus) { bus.enabled = false; Invoke(bus, "OnDisable"); }
@@ -285,6 +287,45 @@ Invoke(canvasBehavior, "Update");
 Check(ReferenceEquals(canvas.worldCamera, manager.CockpitHudCamera), "Replacement UI manager rebinds existing canvas");
 canvasBehavior.OnEnable();
 Check(uiObject.transform.localPosition == new Vector3(6, 7, 8), "Re-enabling canvas retains user placement");
+{
+    canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+    canvas.overrideSorting = true;
+    Invoke(canvasBehavior, "Update");
+    Check(canvas.renderMode == RenderMode.WorldSpace && !canvas.overrideSorting,
+        "Active XR canvas restores WorldSpace and clears overrideSorting if mutated by a third-party mod");
+    var lateDefault = new GameObject("mod default child") { layer = (int)LayerHelper.Layers.Default, activeSelf = false };
+    var lateUi = new GameObject("mod ui child") { layer = (int)LayerHelper.Layers.UI };
+    var lateHud = new GameObject("mod hud child") { layer = (int)LayerHelper.Layers.HUD };
+    var keepForeground = new GameObject("vr foreground child") { layer = (int)LayerHelper.Layers.VrForeground };
+    var keepCapture = new GameObject("vr capture child") { layer = (int)LayerHelper.Layers.VrUiCapture };
+    var keepCockpit = new GameObject("cockpit mesh child") { layer = (int)LayerHelper.Layers.Cockpit };
+    lateDefault.transform.SetParent(uiObject.transform);
+    lateUi.transform.SetParent(uiObject.transform);
+    lateHud.transform.SetParent(uiObject.transform);
+    keepForeground.transform.SetParent(uiObject.transform);
+    keepCapture.transform.SetParent(uiObject.transform);
+    keepCockpit.transform.SetParent(uiObject.transform);
+    Time.unscaledTime = 0.1f;
+    Invoke(canvasBehavior, "Update");
+    Check(lateDefault.layer == (int)LayerHelper.Layers.Default, "Descendant layer sync stays throttled between intervals");
+    Time.unscaledTime = 0.25f;
+    Invoke(canvasBehavior, "Update");
+    Check(lateDefault.layer == (int)LayerHelper.Layers.VrUi &&
+          lateUi.layer == (int)LayerHelper.Layers.VrUi &&
+          lateHud.layer == (int)LayerHelper.Layers.VrUi,
+        "Throttled sweep promotes Default, UI and HUD descendants (including inactive) to VrUi");
+    Check(keepForeground.layer == (int)LayerHelper.Layers.VrForeground &&
+          keepCapture.layer == (int)LayerHelper.Layers.VrUiCapture &&
+          keepCockpit.layer == (int)LayerHelper.Layers.Cockpit,
+        "Throttled sweep never alters VrForeground, VrUiCapture or 3D world/cockpit layers");
+    var allocBefore = GC.GetAllocatedBytesForCurrentThread();
+    for (var i = 0; i < 100; i++)
+    {
+        Time.unscaledTime += 0.25f;
+        Invoke(canvasBehavior, "Update");
+    }
+    Check(GC.GetAllocatedBytesForCurrentThread() - allocBefore == 0, "Throttled descendant layer sweep allocates zero managed bytes");
+}
 var noCanvas = new GameObject("non-canvas subtree").AddComponent<NOVR.VrUi.SpecialBehavior.UIRenderedCanvasBehavior>();
 noCanvas.Awake();
 Invoke(noCanvas, "Update");

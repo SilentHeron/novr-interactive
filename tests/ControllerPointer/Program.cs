@@ -228,6 +228,37 @@ foreach (var wheel in new[] { false, true })
     Check(s.Pointer.Ray.origin.x < 0, "A released reserved hand can deliberately acquire the pointer");
 }
 
+{
+    var s = new Scene();
+    var rootCanvasGo = s.Slider.transform.parent!.gameObject;
+    var subCanvasGo = new GameObject("WmcPanelSubCanvas");
+    subCanvasGo.transform.SetParent(rootCanvasGo.transform, false);
+    subCanvasGo.transform.position = new(0, 0, 1);
+    subCanvasGo.layer = 0; // Starts unpromoted on Default layer
+    var subCanvas = subCanvasGo.AddComponent<Canvas>();
+    subCanvas.renderMode = RenderMode.ScreenSpaceOverlay; // Default on newly added nested Canvas component
+    subCanvas.overrideSorting = true;
+    subCanvas.sortingOrder = 50;
+    var subRaycaster = subCanvasGo.AddComponent<GraphicRaycaster>();
+    subRaycaster.eventCamera = s.Camera;
+    RaycasterManager.All.Add(subRaycaster);
+    var subButtonGo = new GameObject("SubCanvasButton");
+    subButtonGo.transform.SetParent(subCanvasGo.transform, false);
+    subButtonGo.transform.position = new(0, 0, 1);
+    var subToggle = subButtonGo.AddComponent<TestToggle>();
+    GraphicRegistry.All[subCanvas] = new() { subButtonGo.AddComponent<Image>() };
+    s.Frame(0);
+    s.Frame(1);
+    s.Frame(0);
+    Check(subToggle.Clicks == 0 && s.Slider.Downs == 1, "Unpromoted Layer-0 nested sub-canvas is ignored until promoted to VrUi");
+    subCanvasGo.layer = (int)LayerHelper.GetVrUiLayer();
+    subButtonGo.layer = (int)LayerHelper.GetVrUiLayer();
+    s.Frame(1);
+    s.Frame(0);
+    Check(subToggle.Clicks == 1 && subToggle.Value && s.Slider.Downs == 1,
+        "Promoted nested overrideSorting sub-canvas under WorldSpace VrUi root canvas is raycastable and sorts in front");
+}
+
 checks += CursorChecks.Run();
 Console.WriteLine($"Controller pointer: {checks} assertions passed (production cursor, focus, dispatch and ownership; no headset simulation).");
 

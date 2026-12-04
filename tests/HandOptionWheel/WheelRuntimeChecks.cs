@@ -257,6 +257,7 @@ internal static class WheelRuntimeChecks
 
         WreckEjectChecks(check);
         CameraChoiceChecks(check);
+        SubmenuSwapChecks(check);
         Reset();
 
         var graphicObject = new GameObject("Standalone sectors", typeof(HandMenuWheelGraphic));
@@ -533,6 +534,73 @@ internal static class WheelRuntimeChecks
             using (var entry = new NativeWheelMenuEntries(parent.transform, objects, count, template))
                 check(entry.Count == 2 && entry.ActionAt(count + 2) == NativeWheelMenuAction.None,
                     "Without the outside view the wheel is exactly as before");
+        }
+    }
+
+    private static void SubmenuSwapChecks(Action<bool, string> check)
+    {
+        foreach (var left in new[] { true, false })
+        {
+            Reset();
+            GameManager.Aircraft = new();
+            var fixture = new LeaseChecks.Fixture();
+            SceneSingleton<RadialMenuMain>.i = fixture.Native;
+            var subBack = new RadialMenuAction { DisplayName = "Back" };
+            var subOrder = new RadialMenuAction { DisplayName = "Engage Target" };
+            var rootMenu = new RadialMenuAction { DisplayName = "Wing Command" };
+            var rootActions = new[] { rootMenu };
+            var submenuActions = new[] { subBack, subOrder };
+            fixture.Native.actionsMain = rootActions;
+            rootMenu.OnTrigger = _ => fixture.Native.actionsMain = submenuActions;
+            subBack.OnTrigger = _ => fixture.Native.actionsMain = rootActions;
+
+            using var wheel = new Wheel();
+            wheel.Open(left);
+            check(NativeHandOptionWheel.IsOpen && wheel.Lease != null && ReferenceEquals(wheel.Lease.ActionAt(0), rootMenu),
+                "Root native option wheel exposes mod submenu root action");
+
+            // Tilt up (sector 0) and return to centre to trigger "Wing Command" submenu swap.
+            wheel.Axis(left, new Vector2(0, 1));
+            wheel.Axis(left, Vector2.zero);
+            check(rootMenu.Activations == 1 && NativeHandOptionWheel.IsOpen && NativeHandOptionWheel.OwnsHand(left) &&
+                  wheel.Lease != null && ReferenceEquals(wheel.Lease.ActionAt(0), subBack) && ReferenceEquals(wheel.Lease.ActionAt(1), subOrder),
+                "Swapping RadialMenuMain.actionsMain inside TriggerAction keeps the wheel open on the new submenu");
+
+            // Remaining centred across subsequent frames must never auto-fire a submenu item.
+            wheel.Tick();
+            wheel.Tick();
+            check(NativeHandOptionWheel.IsOpen && subBack.Activations == 0 && subOrder.Activations == 0,
+                "Reopened submenu waits for a fresh thumbstick tilt before committing");
+
+            // Select "Back" (sector 0) to swap back to rootActions in place.
+            wheel.Axis(left, new Vector2(0, 1));
+            wheel.Axis(left, Vector2.zero);
+            check(subBack.Activations == 1 && NativeHandOptionWheel.IsOpen && ReferenceEquals(wheel.Lease!.ActionAt(0), rootMenu),
+                "Multi-hop submenu navigation stays open when swapping back to another page");
+
+            // Re-enter submenu, then select terminal action "Engage Target" (sector 1 of 4 total sectors -> +X).
+            wheel.Axis(left, new Vector2(0, 1));
+            wheel.Axis(left, Vector2.zero);
+            var sectorOneAngle = 1 * 2f * MathF.PI / wheel.Lease!.Count;
+            wheel.Axis(left, new Vector2(MathF.Sin(sectorOneAngle), MathF.Cos(sectorOneAngle)));
+            check(fixture.Caption.text == "Engage Target", "Hovering swapped submenu entry updates wheel caption");
+            wheel.Axis(left, Vector2.zero);
+            check(subOrder.Activations == 1 && !NativeHandOptionWheel.IsOpen,
+                "Terminal action that does not swap actionsMain closes the wheel normally");
+
+            // Re-open, enter submenu, and cancel via stick click.
+            fixture.Native.actionsMain = rootActions;
+            wheel.Tick();
+            wheel.Open(left);
+            wheel.Axis(left, new Vector2(0, 1));
+            wheel.Axis(left, Vector2.zero);
+            check(NativeHandOptionWheel.IsOpen, "Submenu reopened for stick-click cancel check");
+            var sample = TrackedControllers.Read(left);
+            sample.StickClick = true;
+            Set(left, sample);
+            wheel.Tick();
+            check(!NativeHandOptionWheel.IsOpen && subOrder.Activations == 1,
+                "Clicking thumbstick inside a reopened submenu cancels without triggering an action");
         }
     }
 

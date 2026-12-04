@@ -21,6 +21,14 @@ internal static class CandidateChecks
         Check(Eligible("Headrest", "headrest", width: .25f, height: .18f, depth: .1f), "A separately identified headrest qualifies.");
         foreach (var label in new[] { "seat", "PilotSeat", "FIXED SEAT", "Ejection_Seat", "ejection-seat", " EjectionSeat (Clone) ", "EjectionSeat_LOD0", "Seat LOD12(Clone)" })
             Check(Eligible(label, label), "Explicit identifier variants qualify: " + label);
+        Check(Eligible("EjectionSeat", "PB22_EjectionSeat", vertices: 3806, width: .54f, height: 1.30f, depth: .99f),
+            "PB-22 Trident prefixed ejection seat mesh qualifies.");
+        Check(Eligible("EjectionSeat", "MiG29_ck_seat", vertices: 6986, width: .52f, height: .96f, depth: .73f),
+            "MiG-29 Fulcrum prefixed ck_seat mesh qualifies.");
+        foreach (var prefixed in new[] { "PB22_EjectionSeat", "PB22_Ejection_Seat", "MiG29_ck_seat", "PB22_EjectionSeat_LOD0", "MiG29_ck_seat(Clone)" })
+            Check(Eligible("EjectionSeat", prefixed), "Aircraft-prefixed seat mesh variant qualifies: " + prefixed);
+        foreach (var rejected in new[] { "_ck_seat", "ck_seat", "cockpit_ejectionseat", "cockpit_ck_seat", "canopy_ejectionseat", "frame_ejection_seat", "floor_ck_seat", "instrument_ejectionseat", "panel_ejectionseat", "PB22_seat" })
+            Check(!Eligible("EjectionSeat", rejected), "Excluded or unspecific prefixed mesh stays untouched: " + rejected);
 
         foreach (var label in new string?[] { null, "", " ", "cockpit", "cockpit_int", "cockpit_seat", "seat_cockpit", "canopy", "EjectionSeatPanel", "Seat+Cockpit", "mesh", "pilot", "Seat.001", "Seat(Clone)(Clone)", "Seat_LOD", "Seat_LOD0_cockpit", new string('s', 161) })
         {

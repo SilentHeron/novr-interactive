@@ -629,7 +629,18 @@ public class VrUiCursor : NOVRBehaviour
             throw new System.InvalidOperationException($"[{nameof(VrUiCursor)}] Screen width is invalid ({width}).");
         return Mathf.Lerp(-MaxYawDegrees, MaxYawDegrees, x / width);
     }
-    private static bool IsRealCursorVisible() => Cursor.visible && Cursor.lockState != CursorLockMode.Locked;
+    private static bool IsRealCursorVisible()
+    {
+        if (!Cursor.visible || Cursor.lockState == CursorLockMode.Locked)
+            return false;
+        var state = GameManager.gameState;
+        if (state != GameState.SinglePlayer && state != GameState.Multiplayer)
+            return true;
+        // Desktop-only OnGUI overlays (ConfigurationManager F1, RuntimeUnityEditor F12)
+        // flip UnityEngine.Cursor.visible without setting any Nuclear Option CursorFlags.
+        return CursorManager.GetFlags() != CursorFlags.None ||
+               (GameManager.controlMapper != null && GameManager.controlMapper.isOpen);
+    }
 
     private static Texture2D CreateCursorTexture()
     {

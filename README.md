@@ -14,7 +14,7 @@ An experimental OpenXR VR mod for [Nuclear Option](https://store.steampowered.co
 
 ## Overview
 
-- **Latest release:** **0.4.8.37** (experimental) — [Release notes](docs/RELEASE_0.4.8.37.md)
+- **Latest release:** **0.4.8.38** (experimental) — [Release notes](docs/RELEASE_0.4.8.38.md)
 - **Game version:** Targets Nuclear Option **0.34.6** (with runtime compatibility fallbacks for **0.34.2+**)
 - **VR runtime:** PC VR via **OpenXR** on DirectX 11 (Windows native and Linux via Proton/DXVK)
 - **Tested headsets:** Valve Steam Frame and Meta Quest 3 (via SteamVR / Steam Link), plus standard OpenXR Touch and motion controllers
@@ -49,7 +49,7 @@ Download **`NOVR.Installer-Win.exe`** (Windows) or **`NOVR.Installer-Linux`** (L
 
 1. Close Nuclear Option. In Steam, right-click **Nuclear Option → Manage → Browse local files** to open the directory containing `NuclearOption.exe`.
 2. Download **BepInEx 5 for Windows x64** (`BepInEx_win_x64_5.x.y.zip`) from [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases) and extract its contents into the game folder so `winhttp.dll`, `doorstop_config.ini`, and the `BepInEx/` directory sit directly beside `NuclearOption.exe`.
-3. Download **`NOVR-Interactive-0.4.8.37.zip`** from [Releases](https://github.com/SilentHeron/novr-interactive/releases) and extract its contents into the **`BepInEx/`** folder.
+3. Download **`NOVR-Interactive-0.4.8.38.zip`** from [Releases](https://github.com/SilentHeron/novr-interactive/releases) and extract its contents into the **`BepInEx/`** folder.
 4. Confirm both folders exist:
    - `BepInEx/plugins/NOVR/NOVR.dll`
    - `BepInEx/patchers/NOVR/NOVR.Patcher.dll`
@@ -61,6 +61,7 @@ Starting in **0.4.8.36**, NOVR Interactive supports installation through **NOMM*
 
 - Ensure **BepInEx 5 (Windows x64)** and **NOVR Interactive** are enabled in NOMM (disable upstream NOVR if present).
 - For zero-restart startup, ensure both `BepInEx/plugins/NOVR` and `BepInEx/patchers/NOVR` are deployed. If a mod manager stages only `plugins/NOVR` or skips preloader patchers, `0.4.8.36+` automatically bootstraps the OpenXR runtime files into `NuclearOption_Data/` on first launch and prompts/restarts cleanly into VR.
+- Combining NOVR with Blueprinter aircraft, custom maps, or HUD/flight plugins? See the [Mod Compatibility Guide](docs/MOD_COMPATIBILITY.md) for tested NOMM mods and VR configuration tips.
 
 ### Linux / Proton Setup
 
@@ -151,7 +152,7 @@ Defaults assume **right-handed flight stick** (throttle/collective on left). Ena
 
 If your headset or OpenXR runtime is not ready at launch, NOVR displays a status notice on the desktop window and retries three times during the first minute. Press **F11** at any time to retry OpenXR initialization without restarting, or click **Restart without VR**. If Nuclear Option updates ahead of the targeted game build, **View → VR performance** reports any skipped optional patches while keeping core VR functionality running.
 
-**Further Reading:** [Controller Bindings Reference](docs/CONTROLLER_BINDINGS.md) · [Steam Frame & Troubleshooting](docs/STEAM_FRAME.md) · [PC Foveation Guide](docs/PC_FOVEATION.md) · [0.4.8.37 Release Notes](docs/RELEASE_0.4.8.37.md)
+**Further Reading:** [Controller Bindings Reference](docs/CONTROLLER_BINDINGS.md) · [Mod Compatibility Guide](docs/MOD_COMPATIBILITY.md) · [Steam Frame & Troubleshooting](docs/STEAM_FRAME.md) · [PC Foveation Guide](docs/PC_FOVEATION.md) · [0.4.8.38 Release Notes](docs/RELEASE_0.4.8.38.md)
 
 ---
 

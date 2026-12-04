@@ -64,6 +64,7 @@ public class Core : MonoBehaviour
         gameObject.AddComponent<Rendering.VrImageQuality>();
         gameObject.AddComponent<Rendering.CockpitScreenCadence>();
         gameObject.AddComponent<VrUi.WristMenu>();
+        Compatibility.ThirdPartyModBridges.Install();
     }
 
     private void OnApplicationQuit()
@@ -86,6 +87,7 @@ public class Core : MonoBehaviour
 
     private void Start()
     {
+        Compatibility.ThirdPartyModBridges.Install();
         _headsetData = NOVRBehaviour.Create<NOVRHeadsetData>(transform);
         _vrUi = NOVRBehaviour.Create<NOUIManager>(transform);
         _vrNotice = gameObject.AddComponent<VrStartNotice>();
@@ -103,6 +105,7 @@ public class Core : MonoBehaviour
         _vrTogglerManager = null;
         if (manager != null && !manager.TryDisable())
             Debug.LogWarning("[NOVR] Could not cleanly shut down VR: " + (manager.LastFailure ?? "unknown error."));
+        Rendering.VrFramePacing.Sync(false);
     }
 
     private void Update()
@@ -129,6 +132,7 @@ public class Core : MonoBehaviour
         if (_vrTogglerManager.IsVrEnabled)
         {
             _vrStartupBlocked = false;
+            Rendering.VrFramePacing.Sync(XRSettings.enabled);
             if (_vrNotice != null && _vrNotice.enabled)
                 Debug.Log("[NOVR] VR started.");
             _vrRetry.Succeeded();

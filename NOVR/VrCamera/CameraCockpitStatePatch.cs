@@ -31,6 +31,7 @@ public class CameraCockpitStatePatch
             AccessTools.FieldRefAccess<CameraCockpitState, float>("FOVAdjustment");
 
         [HarmonyPostfix]
+        [HarmonyPriority(Priority.Last)]
         private static void Postfix(CameraCockpitState __instance, CameraStateManager cam)
         {
             if (!UnityEngine.XR.XRSettings.enabled)
@@ -43,6 +44,7 @@ public class CameraCockpitStatePatch
                 FovAdjustment(__instance) = 0.0f;
             if (cam != null)
             {
+                cam.transform.localRotation = Quaternion.identity;
                 var targetFov = Mathf.Clamp(cam.desiredFOV + FovAdjustment(__instance), 20.0f, 120.0f);
                 VrCameraZoom.RecordNativeCockpitFov(PlayerSettings.defaultFoV, targetFov);
             }

@@ -18,6 +18,7 @@ internal sealed class NativeHandOptionWheel : MonoBehaviour
     private readonly HandOptionWheelOwnership _ownership = new();
     private readonly EjectConfirmationGesture _eject = new();
     private static readonly System.Reflection.FieldInfo? ActionIcon = AccessTools.Field(typeof(RadialMenuAction), "iconSprite");
+    private static readonly System.Reflection.FieldInfo? ActionsMainField = AccessTools.Field(typeof(RadialMenuMain), "actionsMain");
     private NativeRadialMenuLease? _lease;
     private HandMenuWheelGraphic? _menus;
     private bool _menuOnly;
@@ -163,12 +164,22 @@ internal sealed class NativeHandOptionWheel : MonoBehaviour
                     InteractionHaptics.Pulse(hand.Device, .20f, .035f, InteractionCue.Guard);
                     return;
                 }
+                var previousActionsMain = native != null ? ActionsMainField?.GetValue(native) : null;
                 Close();
                 // Release the borrowed UI before calling a native action.
                 if (action != null && aircraft != null && !aircraft.disabled && action.AllowedOnAircraft(aircraft))
                 {
                     InteractionHaptics.Pulse(hand.Device, .35f, .035f);
                     action.TriggerAction(aircraft);
+                    var currentActionsMain = native != null ? ActionsMainField?.GetValue(native) : null;
+                    if (nativeWheel && currentActionsMain != null && !ReferenceEquals(previousActionsMain, currentActionsMain) &&
+                        GameManager.GetLocalAircraft(out var currentAircraft) && currentAircraft == aircraft &&
+                        !aircraft.disabled && !aircraft.HasEjected() &&
+                        aircraft.cockpit != null && !aircraft.cockpit.IsDetached() &&
+                        native != null && native.isActiveAndEnabled)
+                    {
+                        TryReopenSubmenuWheel(side, hand, native, aircraft);
+                    }
                 }
                 return;
             }
@@ -395,6 +406,38 @@ internal sealed class NativeHandOptionWheel : MonoBehaviour
     {
         foreach (var gesture in _gestures)
             gesture.Reset();
+    }
+    private void TryReopenSubmenuWheel(int side, ControllerSample hand, RadialMenuMain native, Aircraft aircraft)
+    {
+        try
+        {
+            EnsureView();
+            _ownership.Open(side, Time.frameCount);
+            _menuOnly = false;
+            _aircraft = aircraft;
+            _lease = new NativeRadialMenuLease(native, (RectTransform)_view!.transform);
+            ReopenGesture(_gestures[side], hand);
+            _gestures[1 - side].Reset();
+            _view!.SetActive(true);
+            UpdateTitle();
+            _ejectGraphic!.transform.SetAsLastSibling();
+            _reportedFailure = false;
+        }
+        catch (System.Exception error)
+        {
+            Cancel();
+            if (!_reportedFailure)
+                Debug.LogWarning("[NOVR] Native hand option wheel unavailable: " + error);
+            _reportedFailure = true;
+        }
+    }
+    private static void ReopenGesture(HandOptionWheelGesture gesture, ControllerSample hand)
+    {
+        gesture.Reset();
+        gesture.Update(true, false, hand.Trigger, hand.Axis.x, hand.Axis.y, 0);
+        gesture.Update(true, true, hand.Trigger, hand.Axis.x, hand.Axis.y, 0);
+        if (!hand.StickClick)
+            gesture.Update(true, false, hand.Trigger, hand.Axis.x, hand.Axis.y, 0);
     }
     private void Close()
     {

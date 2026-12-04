@@ -25,6 +25,19 @@ namespace UnityEngine
         public GameObject gameObject = null!;
         public Transform transform => gameObject.transform;
         public T? GetComponent<T>() where T : Component => gameObject.GetComponent<T>();
+        public void GetComponentsInChildren<T>(bool includeInactive, List<T> results) where T : Component
+        {
+            results.Clear();
+            Visit(transform, includeInactive, results);
+        }
+        private static void Visit<T>(Transform root, bool includeInactive, List<T> results) where T : Component
+        {
+            if (root.Destroyed || root.gameObject.Destroyed || (!includeInactive && !root.gameObject.activeSelf))
+                return;
+            root.gameObject.AppendComponents(results);
+            for (var i = 0; i < root.childCount; i++)
+                Visit(root.GetChild(i), includeInactive, results);
+        }
     }
     public class MonoBehaviour : Component
     {
@@ -61,11 +74,13 @@ namespace UnityEngine
         }
         public RenderMode renderMode;
         public float planeDistance;
+        public bool overrideSorting;
     }
     public sealed class GameObject : Object
     {
         private readonly List<Component> _components = new();
         public readonly Transform transform;
+        public int layer;
         public bool activeSelf = true;
         public GameObject(string name)
         {
@@ -81,6 +96,12 @@ namespace UnityEngine
             return value;
         }
         public T? GetComponent<T>() where T : Component => _components.OfType<T>().FirstOrDefault(x => !x.Destroyed);
+        internal void AppendComponents<T>(List<T> results) where T : Component
+        {
+            for (var i = 0; i < _components.Count; i++)
+                if (_components[i] is T match && !match.Destroyed)
+                    results.Add(match);
+        }
         public void SetActive(bool value) => activeSelf = value;
     }
     public sealed class Transform : Component
@@ -91,7 +112,12 @@ namespace UnityEngine
         private readonly List<Transform> _children = new();
         public int childCount => _children.Count;
         public Transform GetChild(int index) => _children[index];
-        public void SetParent(Transform value) => parent = value;
+        public void SetParent(Transform? value)
+        {
+            parent?._children.Remove(this);
+            parent = value;
+            value?._children.Add(this);
+        }
     }
     public readonly record struct Vector3(float x, float y, float z)
     {
@@ -151,7 +177,7 @@ namespace UnityEngine
     }
     public static class Time
     {
-        public static float unscaledDeltaTime = .01f;
+        public static float unscaledTime, unscaledDeltaTime = .01f;
     }
     [AttributeUsage(AttributeTargets.Class)]
     public sealed class DefaultExecutionOrder(int order) : Attribute
@@ -196,9 +222,34 @@ namespace NOVR
 {
     public static class LayerHelper
     {
+        public enum Layers
+        {
+            Default = 0,
+            Cockpit = 3,
+            UI = 5,
+            HUD = 9,
+            VrForeground = 29,
+            VrUi = 30,
+            VrUiCapture = 31,
+        }
         public static int LayerAssignments;
-        public static int GetVrUiLayer() => 30;
-        public static void SetLayerRecursive(UnityEngine.Transform root, int layer) => LayerAssignments++;
+        public static Layers GetVrUiLayer() => Layers.VrUi;
+        public static void SetLayerRecursive(UnityEngine.Transform root, Layers layer)
+        {
+            LayerAssignments++;
+            ApplyLayer(root, (int)layer);
+        }
+        public static void SetLayerRecursive(UnityEngine.Transform root, int layer)
+        {
+            LayerAssignments++;
+            ApplyLayer(root, layer);
+        }
+        private static void ApplyLayer(UnityEngine.Transform root, int layer)
+        {
+            root.gameObject.layer = layer;
+            for (var i = 0; i < root.childCount; i++)
+                ApplyLayer(root.GetChild(i), layer);
+        }
     }
     public sealed class ModConfiguration
     {
@@ -267,6 +318,10 @@ namespace BepInEx.Configuration
 }
 namespace UnityEngine.XR
 {
+    public static class XRSettings
+    {
+        public static bool enabled = true;
+    }
     public enum XRNode
     {
         CenterEye = 2

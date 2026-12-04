@@ -105,13 +105,14 @@ internal sealed class ControllerActions : MonoBehaviour
         }
 
         var controls = MotionFlightController.Instance;
+        var gameplayCursorActive = IsGameplayCursorActive;
         var flightControls = controls != null && controls.FlightActive && CameraStateManager.cameraMode == CameraMode.cockpit &&
-            !Cursor.visible && !WristMenu.IsOpen;
+            !gameplayCursorActive && !WristMenu.IsOpen;
         // The outside view has no handles to hold, so there every flight button
         // works as if its handle were held: triggers and face buttons fire and
         // release exactly as bound. Two buttons stay free on purpose:
         // thumbstick click (the quick wheel) and the stick hand's B (cockpit).
-        var outside = ExternalFlightInput.Sample() && !Cursor.visible;
+        var outside = ExternalFlightInput.Sample() && !gameplayCursorActive;
         bool OutsideReserved(bool left, ControllerButton button, bool frame) =>
             ControllerButtonNames.Resolve(button, frame) == ControllerButton.StickClick ||
             left == leftHanded && ControllerButtonNames.SamePhysicalButton(button, CockpitReturnButton, frame);
@@ -232,7 +233,7 @@ internal sealed class ControllerActions : MonoBehaviour
             var zoomButton = ControllerButtonNames.Resolve(zoomBinding.Button, zoomHand.NativeFrame);
             var zoomConflictsMap = mapButtonAvailable && zoomLeft == mapLeft &&
                 ControllerButtonNames.SamePhysicalButton(zoomBinding.Button, mapBinding.Button, zoomHand.NativeFrame);
-            var zoomAvailable = idle && !Cursor.visible && !DynamicMap.mapMaximized && !CockpitLayout.Active &&
+            var zoomAvailable = idle && !gameplayCursorActive && !DynamicMap.mapMaximized && !CockpitLayout.Active &&
                 zoomBinding.Button != ControllerButton.None &&
                 zoomButton is not (ControllerButton.Trigger or ControllerButton.StickClick or ControllerButton.None) &&
                 zoomHand.Valid && !NativeHandOptionWheel.OwnsHand(zoomLeft) &&
@@ -270,7 +271,11 @@ internal sealed class ControllerActions : MonoBehaviour
             map.Maximize();
     }
 
-    private static bool CanReadFlightButtons => TrackedControllers.Available && !WristMenu.IsOpen && !CockpitHudWidgets.Editing && !Cursor.visible;
+    private static bool IsGameplayCursorActive =>
+        CursorManager.GetFlags() != CursorFlags.None ||
+        (GameManager.controlMapper != null && GameManager.controlMapper.isOpen);
+
+    private static bool CanReadFlightButtons => TrackedControllers.Available && !WristMenu.IsOpen && !CockpitHudWidgets.Editing && !IsGameplayCursorActive;
 
     internal bool Held(NativeControllerAction action) => CanReadFlightButtons && action switch
     {

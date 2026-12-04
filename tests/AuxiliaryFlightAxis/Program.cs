@@ -186,6 +186,48 @@ suspended.FlightActive = true;
 suspended.Throttle = .8f;
 var held = Push(.4f);
 Check(Near(held.Command, .8f) && Near(held.Simulated, .8f), "Back in the cockpit a held virtual throttle commands as before.");
+
+// Autopilot / flight-control postfix priority ordering and downstream autothrottle sync.
+var downstreamPostfix = typeof(PilotMotionInputPatch).GetNestedType("DownstreamThrottle", BindingFlags.NonPublic)!
+    .GetMethod("Postfix", BindingFlags.Static | BindingFlags.NonPublic)!;
+Check(axes.GetCustomAttribute<HarmonyLib.HarmonyPriority>()?.Priority == HarmonyLib.Priority.High,
+    "Axes postfix runs at Priority.High ahead of normal-priority autopilot postfixes.");
+Check(throttlePostfix.GetCustomAttribute<HarmonyLib.HarmonyPriority>()?.Priority == HarmonyLib.Priority.High,
+    "Throttle postfix runs at Priority.High ahead of normal-priority autothrottle postfixes.");
+Check(downstreamPostfix.GetCustomAttribute<HarmonyLib.HarmonyPriority>()?.Priority == HarmonyLib.Priority.Last,
+    "DownstreamThrottle postfix runs at Priority.Last after autothrottle postfixes.");
+
+suspended.ThrottleHeld = false;
+var apInputs = new ControlInputs { throttle = .25f };
+object[] preArgs = { pilot, apInputs, false, 1f, .25f };
+throttlePostfix.Invoke(null, preArgs);
+Check(Near(suspended.LastObservedThrottle, .25f) && Near((float)preArgs[4], .25f),
+    "Unheld throttle first observes the native throttle command.");
+// Simulate normal-priority autothrottle postfix setting throttle = 0.72f without updating simulatedThrottle.
+apInputs.throttle = .72f;
+downstreamPostfix.Invoke(null, preArgs);
+Check(Near(suspended.LastObservedThrottle, .72f) && Near((float)preArgs[4], .72f),
+    "Downstream autothrottle command is observed and synced to simulatedThrottle when throttle is unheld.");
+
+// When no downstream mod changes throttle, simulatedThrottle retains whatever the game set.
+var unchangedInputs = new ControlInputs { throttle = .35f };
+object[] unchangedArgs = { pilot, unchangedInputs, false, 1f, -5f };
+throttlePostfix.Invoke(null, unchangedArgs);
+downstreamPostfix.Invoke(null, unchangedArgs);
+Check(Near(suspended.LastObservedThrottle, .35f) && (float)unchangedArgs[4] == -5f,
+    "When no downstream postfix alters throttle, simulatedThrottle is left untouched.");
+
+// When virtual throttle IS held, pilot grip remains authoritative over simulatedThrottle.
+suspended.ThrottleHeld = true;
+suspended.Throttle = .6f;
+var heldInputs = new ControlInputs { throttle = .25f };
+object[] heldArgs = { pilot, heldInputs, false, 1f, 0f };
+throttlePostfix.Invoke(null, heldArgs);
+heldInputs.throttle = .9f;
+downstreamPostfix.Invoke(null, heldArgs);
+Check(Near(suspended.LastObservedThrottle, .6f) && Near((float)heldArgs[4], .6f),
+    "Held virtual throttle does not adopt downstream autothrottle overwrites.");
+
 suspended.FlightActive = false;
 ExternalFlightInput.Active = ExternalFlightInput.Flying = false;
 MotionFlightController.Instance = null;

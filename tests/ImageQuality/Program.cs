@@ -235,6 +235,42 @@ Check(driverVignette.intensity.value == .4f && AsShipped(driverScreen), "Disabli
 SceneSingleton<CameraStateManager>.i = null;
 XRSettings.enabled = false;
 
+// ---------------------------------------------------------------- VR frame pacing
+Application.SimulatePatch = true;
+QualitySettings.SimulatePatch = true;
+Application.targetFrameRate = 60;
+QualitySettings.vSyncCount = 1;
+Application.Writes = 0;
+QualitySettings.Writes = 0;
+Frame();
+Check(Application.targetFrameRate == 60 && QualitySettings.vSyncCount == 1 &&
+      Application.Writes == 0 && QualitySettings.Writes == 0,
+    "Desktop frame pacing stays untouched when XR has not started");
+XRSettings.enabled = true;
+Frame();
+Check(Application.targetFrameRate == -1 && QualitySettings.vSyncCount == 0,
+    "Entering VR immediately removes the 60 FPS cap and desktop VSync");
+var writesAfterEnter = Application.Writes + QualitySettings.Writes;
+Frame();
+Check(Application.Writes + QualitySettings.Writes == writesAfterEnter,
+    "Steady-state VR frames do not rewrite frame-pacing properties");
+// Simulate NOFrameLimiter writing targetFrameRate = 60 every Update() while in VR.
+Application.targetFrameRate = 60;
+QualitySettings.vSyncCount = 2;
+Check(Application.targetFrameRate == -1 && QualitySettings.vSyncCount == 0,
+    "Harmony prefixes clamp in-VR targetFrameRate and vSyncCount writes to -1 and 0");
+// Simulate user changing flat limit to 144 while in VR, then leaving VR.
+Application.targetFrameRate = 144;
+Check(Application.targetFrameRate == -1, "Flat limit changes in VR remain uncapped while XR stays active");
+XRSettings.enabled = false;
+Frame();
+Check(Application.targetFrameRate == 144 && QualitySettings.vSyncCount == 2,
+    "Leaving VR restores the most recently requested flat targetFrameRate and vSyncCount");
+Application.SimulatePatch = false;
+QualitySettings.SimulatePatch = false;
+Application.targetFrameRate = -1;
+QualitySettings.vSyncCount = 0;
+
 // ---------------------------------------------------------------- when to use the copy
 var choice = new MinificationSwitch();
 Check(!choice.Active && !choice.Update(.9f), "A map shown near one texel per pixel uses the game's image");

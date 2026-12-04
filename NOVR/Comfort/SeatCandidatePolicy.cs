@@ -56,9 +56,94 @@ internal static class SeatCandidatePolicy
             identifier = identifier.Substring(0, lod);
         }
 
-        // These are seat/component names, never aircraft names. Both the object
-        // and mesh must match; a cockpit merely parented under a seat is rejected.
-        return identifier is "seat" or "ejectionseat" or "fixedseat" or "fixedseatarmor" or
-            "pilotseat" or "headrest";
+        // Explicit seat/component names, or aircraft-prefixed seat mesh names
+        // (e.g. PB22_EjectionSeat, MiG29_ck_seat) whose prefix does not name a
+        // combined cockpit, canopy, frame, floor or instrument mesh.
+        if (identifier is "seat" or "ejectionseat" or "fixedseat" or "fixedseatarmor" or
+            "pilotseat" or "headrest")
+            return true;
+
+        return HasPrefixedSeatSuffix(name);
     }
+
+    private static readonly string[] PrefixedSeatSuffixes =
+    {
+        "_ejectionseat",
+        "_ejection_seat",
+        "_ck_seat"
+    };
+
+    private static readonly string[] ExcludedPrefixWords =
+    {
+        "canopy",
+        "frame",
+        "cockpit",
+        "floor",
+        "instrument",
+        "panel",
+        "glass",
+        "window",
+        "windscreen",
+        "windshield",
+        "console",
+        "fuselage",
+        "hud"
+    };
+
+    private static bool HasPrefixedSeatSuffix(string validatedName)
+    {
+        var lower = validatedName.ToLowerInvariant();
+        lower = StripTrailingLodSuffix(lower);
+
+        string? prefix = null;
+        for (var i = 0; i < PrefixedSeatSuffixes.Length; i++)
+        {
+            var suffix = PrefixedSeatSuffixes[i];
+            if (lower.Length > suffix.Length && lower.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                prefix = lower.Substring(0, lower.Length - suffix.Length);
+                break;
+            }
+        }
+        if (string.IsNullOrEmpty(prefix))
+            return false;
+
+        if (IsSeparator(prefix![0]) || IsSeparator(prefix[prefix.Length - 1]))
+            return false;
+
+        var compactPrefix = new StringBuilder(prefix.Length);
+        for (var i = 0; i < prefix.Length; i++)
+        {
+            var c = prefix[i];
+            if (!IsSeparator(c))
+                compactPrefix.Append(c);
+        }
+        if (compactPrefix.Length == 0)
+            return false;
+
+        var compact = compactPrefix.ToString();
+        for (var i = 0; i < ExcludedPrefixWords.Length; i++)
+        {
+            if (compact.IndexOf(ExcludedPrefixWords[i], StringComparison.Ordinal) >= 0)
+                return false;
+        }
+        return true;
+    }
+
+    private static string StripTrailingLodSuffix(string lower)
+    {
+        var end = lower.Length;
+        while (end > 0 && lower[end - 1] >= '0' && lower[end - 1] <= '9')
+            end--;
+        if (end == lower.Length || end < 3)
+            return lower;
+        if (lower[end - 3] != 'l' || lower[end - 2] != 'o' || lower[end - 1] != 'd')
+            return lower;
+        end -= 3;
+        while (end > 0 && IsSeparator(lower[end - 1]))
+            end--;
+        return lower.Substring(0, end);
+    }
+
+    private static bool IsSeparator(char c) => c == ' ' || c == '_' || c == '-';
 }

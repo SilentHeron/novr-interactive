@@ -5,6 +5,7 @@ using NuclearOption.UIStyleSystem;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.XR;
 using HudView = NOVR.VrUi.HarmonyPatches.VrHudProjection.HudView;
 
 namespace NOVR.VrUi.HarmonyPatches;
@@ -51,6 +52,7 @@ internal static class HUDUnitMarkerViewPositionPatch
     // lookup happens once per marker instead of on every frame. Keyed by the
     // marker with the styled image as value: a replaced image is styled again.
     private static readonly Dictionary<global::HUDUnitMarker, Image> Styled = new();
+    private static readonly List<TMP_Text> SharedLabels = new(32);
     private static global::CombatHUD? _styledOwner;
 
     private static void EnsureStyled(global::HUDUnitMarker marker)
@@ -88,10 +90,38 @@ internal static class HUDUnitMarkerViewPositionPatch
             targetInfo.transform.rotation = rotation;
     }
 
+    private static void BillboardTmpChildren(Transform? root, Quaternion rotation)
+    {
+        if (root == null)
+            return;
+        SharedLabels.Clear();
+        try
+        {
+            root.GetComponentsInChildren(false, SharedLabels);
+            for (var i = 0; i < SharedLabels.Count; i++)
+            {
+                var label = SharedLabels[i];
+                if (label != null)
+                    label.transform.rotation = rotation;
+            }
+        }
+        finally
+        {
+            SharedLabels.Clear();
+        }
+    }
+
+    private static bool SameRotation(Quaternion a, Quaternion b)
+    {
+        var dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+        return dot > 0.9999f || dot < -0.9999f;
+    }
+
     [HarmonyPatch(typeof(global::CombatHUD), "UpdateMarkers")]
     private static class UpdateMarkersPatch
     {
         [HarmonyPrefix]
+        [HarmonyPriority(Priority.High)]
         private static void Prefix(global::CombatHUD __instance)
         {
             _passHud = SceneSingleton<global::CombatHUD>.i;
@@ -100,6 +130,15 @@ internal static class HUDUnitMarkerViewPositionPatch
                 RotateTargetInfo(_passHud, _passView.HudRotation);
             PruneStyled(__instance);
             _pass = true;
+        }
+
+        [HarmonyPostfix]
+        [HarmonyPriority(Priority.Last)]
+        private static void Postfix(global::CombatHUD __instance)
+        {
+            if (!_passHasView || !XRSettings.enabled || __instance == null)
+                return;
+            BillboardTmpChildren(__instance.iconLayer, _passView.HudRotation);
         }
 
         // A finalizer also runs when the game's loop throws, so a failed frame
@@ -216,6 +255,48 @@ internal static class HUDUnitMarkerViewPositionPatch
             }
 
             return false;
+        }
+
+        [HarmonyPostfix]
+        [HarmonyPriority(Priority.Last)]
+        private static void Postfix(global::HUDUnitMarker __instance)
+        {
+            if (!XRSettings.enabled || __instance == null)
+                return;
+
+            HudView view;
+            global::CombatHUD? hud;
+            if (_pass)
+            {
+                if (!_passHasView)
+                    return;
+                view = _passView;
+                hud = _passHud;
+            }
+            else
+            {
+                if (!HudView.TryCapture(out view))
+                    return;
+                hud = SceneSingleton<global::CombatHUD>.i;
+            }
+
+            var markerTransform = MarkerTransform(__instance);
+            if (markerTransform != null)
+            {
+                var currentRotation = markerTransform.rotation;
+                if (!SameRotation(currentRotation, view.HudRotation) &&
+                    ((Mathf.Abs(currentRotation.x) < 0.001f && Mathf.Abs(currentRotation.y) < 0.001f) ||
+                     Vector3.Dot(currentRotation * Vector3.forward, view.HudRotation * Vector3.forward) < 0.9999f))
+                {
+                    markerTransform.rotation = view.HudRotation * Quaternion.Euler(0f, 0f, currentRotation.eulerAngles.z);
+                }
+
+                if (markerTransform.childCount > 0)
+                    BillboardTmpChildren(markerTransform, view.HudRotation);
+            }
+
+            if (!_pass && hud != null)
+                BillboardTmpChildren(hud.iconLayer, view.HudRotation);
         }
 
 

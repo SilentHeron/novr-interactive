@@ -92,6 +92,32 @@ using (var f = new Fixture())
 }
 using (var f = new Fixture())
 {
+    var surfaceRoot = new GameObject("NOVR HUD map", typeof(Canvas));
+    var surfaceCanvas = surfaceRoot.GetComponent<Canvas>();
+    f.Slot.SetParent(surfaceRoot.transform, false);
+    var firstCamera = new GameObject("HudCam1").AddComponent<Camera>();
+    NOVR.APIBus.CockpitHudCamera = firstCamera;
+    f.Tick();
+    Check(ReferenceEquals(surfaceCanvas.worldCamera, firstCamera) && surfaceCanvas.CameraWrites == 1,
+        "Borrowing the map syncs worldCamera on its WorldSpace widget Canvas for third-party map badges");
+    f.Tick();
+    Check(surfaceCanvas.CameraWrites == 1, "Stable HUD camera does not rewrite Canvas.worldCamera");
+    var secondCamera = new GameObject("HudCam2").AddComponent<Camera>();
+    NOVR.APIBus.CockpitHudCamera = secondCamera;
+    f.Tick();
+    Check(ReferenceEquals(surfaceCanvas.worldCamera, secondCamera) && surfaceCanvas.CameraWrites == 2,
+        "Recreated HUD camera re-syncs Canvas.worldCamera on the next widget update");
+    NOVR.APIBus.CockpitHudCamera = null;
+    f.Tick();
+    Check(ReferenceEquals(surfaceCanvas.worldCamera, secondCamera) && surfaceCanvas.CameraWrites == 2,
+        "Transient null HUD camera retains the last valid Canvas.worldCamera");
+    Object.Destroy(firstCamera.gameObject);
+    Object.Destroy(secondCamera.gameObject);
+    f.Slot.SetParent(null, false);
+    Object.Destroy(surfaceRoot);
+}
+using (var f = new Fixture())
+{
     f.Tick();
     var icon = new GameObject("late native icon") { layer = 5 };
     icon.transform.SetParent(f.Terrain.transform, false);
@@ -340,6 +366,7 @@ sealed class Fixture : IDisposable
         SceneSingleton<TargetListSelector>.i = null;
         SceneSingleton<CameraStateManager>.i = null;
         NOVR.APIBus.MainCamera = null;
+        NOVR.APIBus.CockpitHudCamera = null;
         typeof(CockpitMapWidget).GetMethod("OnDestroy", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_adapter, null);
         Object.Destroy(_adapter.gameObject);
         Object.Destroy(Parent.gameObject);

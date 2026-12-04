@@ -5,6 +5,7 @@ For the current build:
 - [Controller bindings and cockpit layout](CONTROLLER_BINDINGS.md)
 - [Hand fit and sleeve reach](HAND_FIT.md)
 - [PC VR setup and performance on Windows and Linux/Proton](STEAM_FRAME.md)
+- [Mod compatibility guide (NOMM, Blueprinter, HUD & flight mods)](MOD_COMPATIBILITY.md)
 - [Building and contributing](../CONTRIBUTING.md)
 - [Code architecture and extension points](ARCHITECTURE.md)
 - [Reproducible verification](VERIFICATION.md)

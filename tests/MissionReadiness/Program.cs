@@ -176,13 +176,45 @@ Check("Late attachment remains truthfully unverified without locking a completed
 });
 Check("Unknown loader versions retain stock behavior with unverified status", () =>
 {
-    foreach (var version in new[] { new Version(2, 0, 0), new Version(2, 1, 0), new Version(2, 1, 2), new Version(3, 0, 0) })
+    foreach (var version in new[] { new Version(1, 9, 0), new Version(2, 2, 0), new Version(2, 3, 1), new Version(3, 0, 0) })
     {
         Reset();
         Install(version);
         var s = BlueprinterContentReadiness.Read();
         Assert(s.CanLaunch && s.Phase == MissionContentPhase.Unverified && Harmony.Patches == 0);
     }
+});
+Check("Blueprinter 2.0.x and 2.1.x patch releases verify contract and gate launch", () =>
+{
+    foreach (var version in new[] { new Version(2, 0, 0), new Version(2, 0, 2), new Version(2, 1, 0), new Version(2, 1, 2), new Version(2, 1, 3) })
+    {
+        Reset();
+        Install(version);
+        var s = BlueprinterContentReadiness.Read();
+        Assert(s.Phase == MissionContentPhase.Preparing && !s.CanLaunch && Harmony.Patches == 1);
+    }
+});
+Check("Blueprinter 2.1.2 preserves the loading gate until success and root completion", () =>
+{
+    Reset();
+    Install(new Version(2, 1, 2));
+    var s = BlueprinterContentReadiness.Read();
+    Assert(s.Phase == MissionContentPhase.Preparing && !s.CanLaunch && Harmony.Patches == 1);
+    var routine = Wrap(Sequence(() => source.Emit("[Plugin] Done in 48.21s"), () => { }));
+    Assert(routine.MoveNext() && !s.CanLaunch && source.Subscribers == 1);
+    Assert(routine.MoveNext() && !s.CanLaunch);
+    Assert(!routine.MoveNext() && s.Phase == MissionContentPhase.Ready && s.CanLaunch && source.Subscribers == 0);
+});
+Check("Supported 2.1.2 version with non-matching plugin type falls back to unverified", () =>
+{
+    Reset();
+    Chainloader.PluginInfos["com.nikkorap.blueprinter"] = new PluginInfo
+    {
+        Instance = new object(),
+        Metadata = new PluginMetadata { Version = new Version(2, 1, 2) }
+    };
+    var s = BlueprinterContentReadiness.Read();
+    Assert(s.CanLaunch && s.Phase == MissionContentPhase.Unverified && Harmony.Patches == 0 && source.Subscribers == 0);
 });
 Check("Blueprinter 2.1.1 preserves the loading gate until success and root completion", () =>
 {

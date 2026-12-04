@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace NOVR.VrUi.Native;
 
-// Optional adapter for the verified Blueprinter 2.0.1 and 2.1.1 contract. That
+// Optional adapter for the verified Blueprinter 2.0.x and 2.1.x contract. That
 // loader opens its own offline mission during startup, so the existence of a
 // NetworkManager, a bundle signature or a vanished loading screen is NOT ready.
 // Its terminal success message is emitted only after patches/ops and host cleanup.
@@ -48,7 +48,7 @@ internal static class BlueprinterContentReadiness
         {
             var type = plugin.Instance?.GetType();
             var version = plugin.Metadata.Version;
-            if ((version != new Version(2, 0, 1) && version != new Version(2, 1, 1)) || type?.FullName != "Blueprinter.Plugin")
+            if (!IsSupportedVersion(version) || type?.FullName != "Blueprinter.Plugin")
             {
                 Unknown("the installed Blueprinter version is not supported by the readiness adapter");
                 return;
@@ -85,6 +85,9 @@ internal static class BlueprinterContentReadiness
             Unknown("readiness adapter initialization failed: " + exception.Message);
         }
     }
+
+    private static bool IsSupportedVersion(Version? version) =>
+        version is { Major: 2, Minor: 0 or 1 };
 
     private static void Unknown(string reason)
     {

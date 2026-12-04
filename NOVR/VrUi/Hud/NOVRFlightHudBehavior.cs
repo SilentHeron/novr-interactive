@@ -21,8 +21,8 @@ public class NOVRFlightHudBehavior : UIRenderedCanvasBehavior
 
         if (hudcenter != null)
         {
-            MoveHmdPanelToHud("TopRightPanel", hudcenter, new Vector3(330, 290, 0f), new Vector3(0.6f, 0.6f, 0.6f));
-            MoveHmdPanelToHud("LowerLeftPanel", hudcenter, new Vector3(-400f, 80f, 0f), new Vector3(0.6f, 0.6f, 0.6f));
+            MoveHmdPanelToHud("TopRightPanel", hudcenter, hmdcenter, new Vector3(330, 290, 0f), new Vector3(0.6f, 0.6f, 0.6f));
+            MoveHmdPanelToHud("LowerLeftPanel", hudcenter, null, new Vector3(-400f, 80f, 0f), new Vector3(0.6f, 0.6f, 0.6f));
         }
 
         var targetDesignator = FindChildStartingWith(transform, "targetDesignator");
@@ -56,14 +56,24 @@ public class NOVRFlightHudBehavior : UIRenderedCanvasBehavior
     private void OnDisable() => _recoveryVisibility.Restore();
     private void OnDestroy() => _recoveryVisibility.Restore();
 
-    private void MoveHmdPanelToHud(string panelName, Transform noVrHudParent, Vector3 localPosition, Vector3 localScale)
+    private void MoveHmdPanelToHud(string panelName, Transform noVrHudParent, Transform? hmdPlaceholderParent, Vector3 localPosition, Vector3 localScale)
     {
         if (noVrHudParent == null)
             return;
 
         var panel = FindChildStartingWith(transform, panelName);
-        if (panel == null)
+        if (panel == null || panel.parent == noVrHudParent)
             return;
+
+        var originalParent = panel.parent;
+        var originalRect = panel as RectTransform;
+        var anchorMin = originalRect != null ? originalRect.anchorMin : Vector2.zero;
+        var anchorMax = originalRect != null ? originalRect.anchorMax : Vector2.zero;
+        var pivot = originalRect != null ? originalRect.pivot : new Vector2(0.5f, 0.5f);
+        var anchoredPosition = originalRect != null ? originalRect.anchoredPosition : Vector2.zero;
+        var sizeDelta = originalRect != null ? originalRect.sizeDelta : Vector2.zero;
+        var originalLocalRotation = panel.localRotation;
+        var originalLocalScale = panel.localScale;
 
         panel.SetParent(noVrHudParent, false);
         panel.localPosition = localPosition;
@@ -74,8 +84,51 @@ public class NOVRFlightHudBehavior : UIRenderedCanvasBehavior
 
         if (panelName == "TopRightPanel")
         {
+            CreateTopRightPanelPlaceholder(
+                hmdPlaceholderParent != null ? hmdPlaceholderParent : originalParent,
+                originalRect != null,
+                anchorMin,
+                anchorMax,
+                pivot,
+                anchoredPosition,
+                sizeDelta,
+                originalLocalRotation,
+                originalLocalScale);
             PositionTopRightPanelChildren(panel);
         }
+    }
+
+    // NOX.Hooks.RWRHud scans HeadMountedDisplay (HMDCenter) direct children for
+    // "TopRightPanel" in Start() and reads TRPanel.anchoredPosition / rect in Update().
+    private static void CreateTopRightPanelPlaceholder(
+        Transform? parent,
+        bool hasRectLayout,
+        Vector2 anchorMin,
+        Vector2 anchorMax,
+        Vector2 pivot,
+        Vector2 anchoredPosition,
+        Vector2 sizeDelta,
+        Quaternion localRotation,
+        Vector3 localScale)
+    {
+        if (parent == null || parent.Find("TopRightPanel") != null)
+            return;
+
+        var placeholder = new GameObject("TopRightPanel", typeof(RectTransform));
+        placeholder.layer = parent.gameObject.layer;
+        var rect = placeholder.GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.localRotation = localRotation;
+        rect.localScale = localScale;
+        if (hasRectLayout)
+        {
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.pivot = pivot;
+            rect.sizeDelta = sizeDelta;
+            rect.anchoredPosition = anchoredPosition;
+        }
+        placeholder.SetActive(false);
     }
 
     private static void MakePanelInvisible(Transform panel)

@@ -216,6 +216,31 @@ internal static class CursorChecks
             Check(!s.Cursor.PrimaryHeld && s.VirtualMouse.State.buttons == 0,
                 "A mouse button already held before the first cursor frame is not a fresh click");
         }
+        foreach (var state in new[] { GameState.SinglePlayer, GameState.Multiplayer })
+        {
+            var s = new CursorScene();
+            GameManager.gameState = state;
+            CursorManager.Flags = CursorFlags.None;
+            GameManager.controlMapper = null;
+            UnityEngine.Cursor.visible = true;
+            UnityEngine.Cursor.lockState = CursorLockMode.None;
+            s.Frame();
+            Check(!s.Cursor.IsActive && s.Lease.Module == null,
+                $"{state}: desktop-only OnGUI Cursor.visible without gameplay CursorFlags leaves VR cursor hidden");
+            CursorManager.Flags = CursorFlags.Dialogue;
+            s.Frame();
+            Check(s.Cursor.IsActive && s.Cursor.IsControllerPointer && s.Lease.Module != null,
+                $"{state}: gameplay CursorFlags activate the VR cursor");
+            CursorManager.Flags = CursorFlags.None;
+            GameManager.controlMapper = new ControlMapper { isOpen = true };
+            s.Frame();
+            Check(s.Cursor.IsActive && s.Lease.Module != null,
+                $"{state}: Rewired ControlMapper keeps the VR cursor active");
+            GameManager.controlMapper = null;
+            s.Frame();
+            Check(!s.Cursor.IsActive && s.Lease.Module == null,
+                $"{state}: closing gameplay cursor UI hides the VR cursor again despite raw Cursor.visible");
+        }
         return checks;
     }
 }
@@ -233,6 +258,9 @@ internal sealed class CursorScene
         Application.isFocused = OpenXRUtility.IsSessionFocused = XRSettings.enabled = true;
         UnityEngine.Cursor.visible = true;
         UnityEngine.Cursor.lockState = CursorLockMode.None;
+        GameManager.gameState = GameState.Uninitialized;
+        GameManager.controlMapper = null;
+        CursorManager.Flags = CursorFlags.None;
         WristMenu.IsOpen = false;
         APIBus.CockpitHudCamera = Scene.Camera;
         InputSystem.devices.Clear();

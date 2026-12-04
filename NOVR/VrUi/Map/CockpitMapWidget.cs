@@ -35,12 +35,14 @@ internal sealed class CockpitMapWidget : MonoBehaviour
         private readonly BorrowedLayers _layers = new();
         private readonly List<Transform> _nodes = new();
         private readonly TerrainDetail _detail;
+        private Canvas? _surfaceCanvas;
 
         internal Lease(DynamicMap map, RectTransform slot, Image terrain)
         {
             Map = map;
             Root = (RectTransform)map.transform;
             Slot = slot;
+            _surfaceCanvas = FindSurfaceCanvas(slot);
             _parent = Root.parent;
             _index = Root.GetSiblingIndex();
             _anchorsMin = Root.anchorMin;
@@ -91,6 +93,7 @@ internal sealed class CockpitMapWidget : MonoBehaviour
         {
             if (!Valid)
                 return;
+            SyncSurfaceCamera();
             var slotRect = Slot.rect;
             if (_nativeHeight > 0 && slotRect.width > 0 && slotRect.height > 0)
             {
@@ -181,6 +184,28 @@ internal sealed class CockpitMapWidget : MonoBehaviour
             Root.localScale = _scale;
             Root.localRotation = _rotation;
             // Never override activeSelf: native map/game state owns visibility.
+        }
+
+        private void SyncSurfaceCamera()
+        {
+            var hudCamera = APIBus.CockpitHudCamera;
+            if (hudCamera == null)
+                return;
+            if (_surfaceCanvas == null)
+                _surfaceCanvas = FindSurfaceCanvas(Slot);
+            if (_surfaceCanvas != null && !ReferenceEquals(_surfaceCanvas.worldCamera, hudCamera))
+                _surfaceCanvas.worldCamera = hudCamera;
+        }
+
+        private static Canvas? FindSurfaceCanvas(Transform? start)
+        {
+            for (var current = start; current != null; current = current.parent)
+            {
+                var canvas = current.GetComponent<Canvas>();
+                if (canvas != null)
+                    return canvas;
+            }
+            return null;
         }
     }
 

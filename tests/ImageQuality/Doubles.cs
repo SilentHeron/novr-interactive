@@ -34,6 +34,40 @@ namespace UnityEngine
     {
         public static float unscaledTime;
     }
+    public static class Application
+    {
+        private static int _targetFrameRate = -1;
+        public static int Writes;
+        public static bool SimulatePatch;
+        public static int targetFrameRate
+        {
+            get => _targetFrameRate;
+            set
+            {
+                if (SimulatePatch)
+                    NOVR.Rendering.VrFramePacing.FilterTargetFrameRate(ref value);
+                Writes++;
+                _targetFrameRate = value;
+            }
+        }
+    }
+    public static class QualitySettings
+    {
+        private static int _vSyncCount;
+        public static int Writes;
+        public static bool SimulatePatch;
+        public static int vSyncCount
+        {
+            get => _vSyncCount;
+            set
+            {
+                if (SimulatePatch)
+                    NOVR.Rendering.VrFramePacing.FilterVSyncCount(ref value);
+                Writes++;
+                _vSyncCount = value;
+            }
+        }
+    }
     public static class SystemInfo
     {
         public static bool PackedFloatTargets = true;

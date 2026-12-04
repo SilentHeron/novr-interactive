@@ -148,3 +148,18 @@ namespace NOVR.VrUi.Native
 {
     public sealed class NativeVrUiRoot : UnityEngine.Behaviour { public bool IsVisible; }
 }
+public sealed class ControlMapper { public bool isOpen; }
+public enum GameState { Uninitialized = 0, SinglePlayer = 1, Multiplayer = 2, Editor = 3, Encyclopedia = 4, Menu = 5, ServerWaiting = 6 }
+public static class GameManager
+{
+    public static GameState gameState;
+    public static ControlMapper? controlMapper;
+}
+[System.Flags]
+public enum CursorFlags { None = 0, GameMenu = 1, Map = 2, SelectionMenu = 4, Dialogue = 8, NotInGame = 16, Chat = 32, Loading = 64, EmptyScene = 128, CameraControlUI = 256 }
+public static class CursorManager
+{
+    public static CursorFlags Flags;
+    public static CursorFlags GetFlags() => Flags;
+    public static bool GetFlag(CursorFlags flag) => (Flags & flag) != 0;
+}

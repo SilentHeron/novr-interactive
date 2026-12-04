@@ -296,6 +296,20 @@ namespace UnityEngine
     public sealed class Camera : MonoBehaviour
     {
     }
+    public sealed class Canvas : Component
+    {
+        private Camera? _worldCamera;
+        public int CameraWrites;
+        public Camera? worldCamera
+        {
+            get => _worldCamera;
+            set
+            {
+                _worldCamera = value;
+                CameraWrites++;
+            }
+        }
+    }
     public sealed class Material : Object
     {
     }

@@ -24,13 +24,13 @@
   "isAiAssisted": "True",
   "artifacts": [
     {
-      "fileName": "NOVR-Interactive-0.4.8.37.zip",
-      "version": "0.4.8.37",
+      "fileName": "NOVR-Interactive-0.4.8.38.zip",
+      "version": "0.4.8.38",
       "category": "release",
       "type": "plugin",
       "gameVersion": "0.34.6",
-      "downloadUrl": "https://github.com/SilentHeron/novr-interactive/releases/download/v0.4.8.37/NOVR-Interactive-0.4.8.37.zip",
-      "hash": "sha256:3d8cc0d8ec6cd637b4cfd9113837ecac7e9593ae663629ab349b5acb6cec11e4",
+      "downloadUrl": "https://github.com/SilentHeron/novr-interactive/releases/download/v0.4.8.38/NOVR-Interactive-0.4.8.38.zip",
+      "hash": "sha256:ad44e7544ecd1c717f240afc8eab2752b22f084df2c996bc346b166b1f90f44e",
       "incompatibilities": [
         {
           "id": "uuvr",

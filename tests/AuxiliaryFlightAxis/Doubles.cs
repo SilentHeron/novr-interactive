@@ -31,6 +31,17 @@ namespace HarmonyLib
     public sealed class HarmonyPostfix : Attribute
     {
     }
+    public static class Priority
+    {
+        public const int Last = 0;
+        public const int Normal = 400;
+        public const int High = 600;
+    }
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+    public sealed class HarmonyPriority(int priority) : Attribute
+    {
+        public int Priority => priority;
+    }
 }
 namespace Rewired
 {
@@ -152,8 +163,12 @@ namespace NOVR.MotionControls
             StickHeld = false;
             ThrottleHeld = false;
         }
+        internal float LastObservedThrottle = float.NaN;
+        internal int ObserveCount;
         internal void ObserveThrottle(Pilot pilot, float command)
         {
+            LastObservedThrottle = command;
+            ObserveCount++;
         }
     }
 }

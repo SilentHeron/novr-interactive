@@ -1,9 +1,12 @@
 using HarmonyLib;
+using UnityEngine;
 
 namespace NOVR.MotionControls;
 
 internal static class PilotMotionInputPatch
 {
+    private static float _preDownstreamThrottle;
+
     [HarmonyPatch(typeof(Rewired.Player), "GetAxisRaw", new[] { typeof(string) })]
     private static class AuxiliaryThumbstick
     {
@@ -19,10 +22,12 @@ internal static class PilotMotionInputPatch
     }
 
     // Hook before the game's FilterInputs step, retaining flight assists and network replication.
+    // High priority ensures VR virtual-stick deflections are written before autopilot/FCS postfixes inspect them.
     [HarmonyPatch(typeof(PilotPlayerState), "PlayerAxisControls")]
     private static class Axes
     {
         [HarmonyPostfix]
+        [HarmonyPriority(Priority.High)]
         private static void Postfix(Pilot ___pilot, ControlInputs ___controlInputs, float ___pilotStrength)
         {
             var motion = MotionFlightController.Instance;
@@ -56,11 +61,13 @@ internal static class PilotMotionInputPatch
     private static class Throttle
     {
         [HarmonyPostfix]
+        [HarmonyPriority(Priority.High)]
         private static void Postfix(Pilot ___pilot, ControlInputs ___controlInputs, bool ___collective,
             float ___pilotStrength, ref float ___simulatedThrottle)
         {
             var motion = MotionFlightController.Instance;
             motion?.ObserveThrottle(___pilot, ___controlInputs.throttle);
+            _preDownstreamThrottle = ___controlInputs.throttle;
             // The outside view never touches the throttle: it stays where the
             // cockpit left it, held by the game's own accumulator.
             if (motion == null || !motion.SampleFor(___pilot))
@@ -73,10 +80,34 @@ internal static class PilotMotionInputPatch
             if (!motion.ThrottleHeld)
                 return;
             ___controlInputs.throttle = motion.Throttle;
+            _preDownstreamThrottle = motion.Throttle;
             // Seed the native accumulator so letting go keeps thrust instead of snapping back.
             ___simulatedThrottle = FlightControlMath.ToSimulatedThrottle(motion.Throttle,
                 PlayerSettings.throttleUseNegative, ___collective && PlayerSettings.invertCollective);
             motion.ObserveThrottle(___pilot, motion.Throttle);
+        }
+    }
+
+    // Observe downstream autothrottle commands after normal-priority autopilot postfixes
+    // so regrabbing the virtual handle or disengaging autothrottle stays bumpless.
+    [HarmonyPatch(typeof(PilotPlayerState), "PlayerThrottleAxis1Controls")]
+    private static class DownstreamThrottle
+    {
+        [HarmonyPostfix]
+        [HarmonyPriority(Priority.Last)]
+        private static void Postfix(Pilot ___pilot, ControlInputs ___controlInputs, bool ___collective,
+            float ___pilotStrength, ref float ___simulatedThrottle)
+        {
+            var motion = MotionFlightController.Instance;
+            if (motion == null || !motion.SampleFor(___pilot) || ___pilotStrength < 0.2f || motion.ThrottleHeld)
+                return;
+            motion.ObserveThrottle(___pilot, ___controlInputs.throttle);
+            if (FlightControlMath.IsFinite(___controlInputs.throttle) &&
+                Mathf.Abs(___controlInputs.throttle - _preDownstreamThrottle) > 0.0001f)
+            {
+                ___simulatedThrottle = FlightControlMath.ToSimulatedThrottle(___controlInputs.throttle,
+                    PlayerSettings.throttleUseNegative, ___collective && PlayerSettings.invertCollective);
+            }
         }
     }
 }

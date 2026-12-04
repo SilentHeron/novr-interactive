@@ -162,6 +162,20 @@ namespace UnityEngine
     {
         public RenderMode renderMode = RenderMode.WorldSpace; public int sortingLayerID, sortingOrder;
         public float planeDistance; public bool overrideSorting, pixelPerfect;
+        public Canvas rootCanvas
+        {
+            get
+            {
+                var root = this;
+                for (var current = transform.parent; current != null; current = current.parent)
+                {
+                    var parentCanvas = current.gameObject.GetComponent<Canvas>();
+                    if (parentCanvas != null)
+                        root = parentCanvas;
+                }
+                return root;
+            }
+        }
     }
     public static class SortingLayer
     {
