@@ -1,7 +1,7 @@
 {
-  "id": "NOVR",
-  "displayName": "NOVR Interactive",
-  "description": "OpenXR VR mod with virtual HOTAS controls, articulated pilot hands, native VR menus, customizable cockpit and wrist HUD widgets, and configurable Steam Frame / Touch bindings.",
+  "id": "NOVR-Interactive",
+  "displayName": "NOVR-Interactive",
+  "description": "Standalone OpenXR VR mod (independent fork of base NOVR) featuring virtual HOTAS controls, articulated pilot hands, native VR menus, customizable cockpit and wrist HUD widgets, and configurable Steam Frame / Touch bindings.",
   "tags": [
     "vr",
     "QoL"
