@@ -243,6 +243,7 @@ internal static class PatchCompatibility
         VerifyAuxiliaryAxis(game, failures);
         VerifyAuxiliaryPresentation(game, failures);
         VerifyMessageFeed(game, failures);
+        VerifyDynamicMapContracts(game, failures);
         if (failures.Count != 0)
             throw new Exception(string.Join(Environment.NewLine, failures));
         Console.WriteLine($"Verified {verified} declared patch targets (metadata only; no game code executed).");
@@ -317,6 +318,29 @@ internal static class PatchCompatibility
                 i.Operand is MethodReference call && call.FullName == refresh.FullName))
                 failures.Add($"Native MessageFeed.{name} no longer refreshes display/content state.");
         }
+    }
+
+    private static void VerifyDynamicMapContracts(AssemblyDefinition game, List<string> failures)
+    {
+        var dynamicMap = game.MainModule.Types.Single(t => t.FullName == "DynamicMap");
+        var spawnIcon = dynamicMap.Methods.SingleOrDefault(m => m.Name == "SpawnIconForUnit");
+        if (spawnIcon == null || spawnIcon.IsStatic || spawnIcon.ReturnType.FullName != "UnitMapIcon" ||
+            spawnIcon.Parameters.Count != 1 || spawnIcon.Parameters[0].ParameterType.FullName != "Unit")
+            failures.Add("Native DynamicMap.SpawnIconForUnit signature or return type changed; map-icon spawn placement patch needs review.");
+
+        var mapControls = dynamicMap.Methods.SingleOrDefault(m => m.Name == "MapControls");
+        if (mapControls?.HasBody != true ||
+            !mapControls.Body.Instructions.Any(i =>
+                i.OpCode == Mono.Cecil.Cil.OpCodes.Ldc_I4_1 &&
+                i.Next?.Operand is MethodReference call &&
+                call.DeclaringType.FullName == "UnityEngine.Input" &&
+                call.Name == "GetMouseButtonDown") ||
+            !mapControls.Body.Instructions.Any(i =>
+                i.OpCode == Mono.Cecil.Cil.OpCodes.Ldc_I4 && Equals(i.Operand, 304) &&
+                i.Next?.Operand is MethodReference shiftCall &&
+                shiftCall.DeclaringType.FullName == "UnityEngine.Input" &&
+                shiftCall.Name == "GetKey"))
+            failures.Add("Native DynamicMap.MapControls no longer uses Input.GetMouseButtonDown(1) / LeftShift for unit waypoint orders.");
     }
 
     private static IEnumerable<TypeDefinition> AllTypes(IEnumerable<TypeDefinition> roots)

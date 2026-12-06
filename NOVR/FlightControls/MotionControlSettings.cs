@@ -26,7 +26,7 @@ public sealed class MotionControlSettings
     public MotionControlSettings(ConfigFile config)
     {
         const string section = "Motion Controls";
-        Enabled = config.Bind(section, "Enabled", false, "Experimental virtual stick and throttle. F7 toggles in flight. Requires tracked OpenXR controllers.");
+        Enabled = config.Bind(section, "Enabled", true, "Enable virtual cockpit stick, throttle/collective, and pilot hands. F7 toggles in flight. Physical HOTAS/gamepads remain active whenever virtual handles are not gripped.");
         ViewMenuFollowsHand = config.Bind(section, "View Menu Follows Hand", false, "Keep the View menu steady in front of the pilot while open. Enable to follow the throttle hand instead. Either controller can point at the menu.");
         LeftHanded = config.Bind(section, "Left Handed", false, "Use the left hand for the stick and the right for the throttle. Mirror both control models and their saved positions; keep the seat in place.");
         StickPosition = config.Bind(section, "Stick Position", new Vector3(0.22f, -0.36f, 0.32f), "Legacy global stick placement entry. Current positions are saved per aircraft and layout slot in cockpit-fixed meters. Use F8 or View > Edit layout to move the stick.");

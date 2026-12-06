@@ -14,6 +14,26 @@ internal static class FlightControlMath
     public static float GripValue(bool hasAnalog, float analog, bool pressed) =>
         pressed ? 1f : !hasAnalog ? 0f : IsFinite(analog) ? Clamp(analog, 0f, 1f) : float.NaN;
 
+    // Valve Index maps capacitive finger curl (/input/squeeze/value) to both
+    // CommonUsages.grip and CommonUsages.gripButton, keeping grip above 0.35
+    // while fingers rest passively inside the hand strap. When the physical
+    // squeeze force sensor (/input/squeeze/force) is present, remap gentle
+    // intentional pressure (0.20 -> 0.65 grab, <= 0.10 -> <= 0.35 release) into
+    // GripLatch's [0.35, 0.65] window so relaxing muscle tension releases cleanly.
+    public static float IndexGripValue(bool hasForce, float force, bool hasAnalog, float analog)
+    {
+        if (hasForce)
+        {
+            if (!IsFinite(force))
+                return float.NaN;
+            var clamped = Clamp(force, 0f, 1f);
+            return clamped <= 0.20f
+                ? clamped * (0.65f / 0.20f)
+                : 0.65f + (clamped - 0.20f) * (0.35f / 0.80f);
+        }
+        return !hasAnalog ? 0f : IsFinite(analog) ? Clamp(analog, 0f, 1f) : float.NaN;
+    }
+
     public static float Axis(float value, float deadzone, float exponent)
     {
         if (!IsFinite(value))

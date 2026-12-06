@@ -36,6 +36,7 @@ public static class NovrControllerProfiles
         TryAddOptional(() => AddQuestPlus(profiles));
         TryAddOptional(() => AddQuestPro(profiles));
         TryAddOptional(() => AddValveIndex(profiles));
+        TryAddOptional(() => AddHpReverbG2(profiles));
         TryAddOptional(() => AddHtcVive(profiles));
         TryAddOptional(() => AddMicrosoftMotion(profiles));
         TryAddOptional(() => AddSteamFrame(profiles));
@@ -115,6 +116,13 @@ public static class NovrControllerProfiles
     private static void AddValveIndex(List<OpenXRFeature> profiles)
     {
         AddProfile<ValveIndexControllerProfile>(profiles, ValveIndexControllerProfile.featureId);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void AddHpReverbG2(List<OpenXRFeature> profiles)
+    {
+        var feature = AddProfile<HPReverbG2ControllerProfile>(profiles, HPReverbG2ControllerProfile.featureId);
+        ExtensionsField.SetValue(feature, "XR_EXT_hp_mixed_reality_controller");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

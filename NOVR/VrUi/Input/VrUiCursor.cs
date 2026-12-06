@@ -37,6 +37,7 @@ public class VrUiCursor : NOVRBehaviour
         get; private set;
     }
     internal bool ControllerOverMap => IsControllerPointer && _controllerPointer.OverMap;
+    internal bool ControllerOverSelectable => IsControllerPointer && _controllerPointer.OverSelectable;
     private readonly ControllerUiPointer _controllerPointer = new();
     private readonly ControllerButtonGate _mouseClick = new();
     private readonly ControllerButtonGate _mouseRight = new(), _mouseMiddle = new();

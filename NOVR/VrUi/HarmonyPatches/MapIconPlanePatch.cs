@@ -49,3 +49,50 @@ internal static class AirbaseMapIconPlanePatch
         __instance.iconImage.transform.rotation = map.mapBackground.transform.rotation;
     }
 }
+
+// Native DynamicMap instantiates map icons at world (0, 0, 0), parents them with
+// worldPositionStays = true, and defers UpdateIcon to a 20%-per-frame round-robin.
+// In VR, world (0, 0, 0) sits right at VrCockpitHudCamera (between the pilot's eyes)
+// and projects inside the tilted cockpit map's 2D RectMask2D clip rect, causing red
+// and blue unit icons to flash in the nasal periphery during crowded battles.
+internal static class MapIconInitialPlacement
+{
+    internal static void PlaceImmediately(DynamicMap? map, MapIcon? icon)
+    {
+        if (!XRSettings.enabled || map == null || icon == null)
+            return;
+
+        icon.transform.localPosition = Vector3.zero;
+        icon.transform.localRotation = Quaternion.identity;
+
+        var parent = icon.transform.parent;
+        if (parent != null && icon.gameObject.layer != parent.gameObject.layer)
+            LayerHelper.SetLayerRecursive(icon.transform, (LayerHelper.Layers)parent.gameObject.layer);
+
+        if (map.mapImage == null)
+            return;
+
+        var mapTransform = map.mapImage.transform;
+        var scaleX = mapTransform.localScale.x;
+        if (Mathf.Abs(scaleX) <= Mathf.Epsilon)
+            return;
+
+        icon.UpdateIcon(map.mapDisplayFactor, 1f / scaleX, mapTransform, DynamicMap.mapMaximized);
+    }
+}
+
+[HarmonyPatch(typeof(DynamicMap), "SpawnIconForUnit")]
+internal static class DynamicMapSpawnUnitIconPatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(DynamicMap __instance, UnitMapIcon? __result) =>
+        MapIconInitialPlacement.PlaceImmediately(__instance, __result);
+}
+
+[HarmonyPatch(typeof(AirbaseMapIcon), nameof(AirbaseMapIcon.SetIcon))]
+internal static class AirbaseMapIconInitialPlacementPatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(AirbaseMapIcon __instance) =>
+        MapIconInitialPlacement.PlaceImmediately(SceneSingleton<DynamicMap>.i, __instance);
+}

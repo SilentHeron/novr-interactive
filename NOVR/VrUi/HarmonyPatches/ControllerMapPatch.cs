@@ -7,6 +7,40 @@ namespace NOVR.VrUi.HarmonyPatches;
 
 internal static class ControllerMapPatch
 {
+    private static readonly MaximizedMapCommandInput CommandInput = new();
+    private static bool _inMapControls;
+    private static bool _inIconClick;
+    private static int _sampledFrame = -1;
+
+    private static void SampleMaximizedMapInput(VrUiCursor? cursor, out bool pointerLeft, out ControllerSample pointerHand, out ControllerSample otherHand)
+    {
+        pointerLeft = cursor?.IsControllerPointer == true
+            ? cursor.PointerHandLeft
+            : ModConfiguration.Instance.MotionControls.LeftHanded.Value;
+        pointerHand = TrackedControllers.Read(pointerLeft);
+        otherHand = TrackedControllers.Read(!pointerLeft);
+
+        if (_sampledFrame == Time.frameCount)
+            return;
+        _sampledFrame = Time.frameCount;
+
+        var mapReady = DynamicMap.mapMaximized &&
+                       cursor?.ControllerOverMap == true &&
+                       !WristMenu.IsOpen &&
+                       !NativeHandOptionWheel.IsOpen &&
+                       TrackedControllers.Available;
+        var pointerAvailable = mapReady && pointerHand.Valid && !NativeHandOptionWheel.OwnsHand(pointerLeft);
+        var otherAvailable = mapReady && otherHand.Valid && !NativeHandOptionWheel.OwnsHand(!pointerLeft);
+        CommandInput.Update(
+            mapReady,
+            cursor?.ControllerOverSelectable == true,
+            pointerAvailable,
+            pointerHand.Grip,
+            pointerHand.Primary,
+            otherAvailable,
+            otherHand.Grip);
+    }
+
     [HarmonyPatch(typeof(DynamicMap), "MapControls")]
     private static class MapControls
     {
@@ -14,11 +48,13 @@ internal static class ControllerMapPatch
         private static void Prefix(DynamicMap __instance, ref Vector2 ___positionOffset, System.Action? ___onMapChanged)
         {
             var cursor = VrUiCursor.I;
+            SampleMaximizedMapInput(cursor, out var left, out var pointerHand, out var otherHand);
+            _inMapControls = DynamicMap.mapMaximized && cursor?.ControllerOverMap == true;
+            if (_inMapControls && CommandInput.CommandPressed && __instance.selectedIcons != null && __instance.selectedIcons.Count > 0)
+                InteractionHaptics.Pulse(pointerHand.Device, .20f, .025f);
+
             if (cursor?.ControllerOverMap != true || WristMenu.IsOpen || NativeHandOptionWheel.IsOpen || !TrackedControllers.Available)
                 return;
-            var left = ModConfiguration.Instance.MotionControls.LeftHanded.Value;
-            var pointerHand = TrackedControllers.Read(left);
-            var otherHand = TrackedControllers.Read(!left);
             if (pointerHand.Valid && !NativeHandOptionWheel.OwnsHand(left))
             {
                 var zoom = PointerGeometry.Zoom(__instance.GetZoomLevel(), pointerHand.Axis.y, Time.unscaledDeltaTime);
@@ -32,6 +68,48 @@ internal static class ControllerMapPatch
                 if (pan.sqrMagnitude > 0)
                     ___onMapChanged?.Invoke();
             }
+        }
+
+        [HarmonyFinalizer]
+        private static void Finalizer() => _inMapControls = false;
+    }
+
+    [HarmonyPatch(typeof(UnitMapIcon), nameof(UnitMapIcon.ClickIcon))]
+    private static class IconClickModifier
+    {
+        [HarmonyPrefix]
+        private static void Prefix()
+        {
+            var cursor = VrUiCursor.I;
+            if (!DynamicMap.mapMaximized || cursor?.ControllerOverMap != true)
+                return;
+            SampleMaximizedMapInput(cursor, out _, out _, out _);
+            _inIconClick = true;
+        }
+
+        [HarmonyFinalizer]
+        private static void Finalizer() => _inIconClick = false;
+    }
+
+    [HarmonyPatch(typeof(Input), nameof(Input.GetMouseButtonDown), new[] { typeof(int) })]
+    private static class MapRightClickOrderPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(int __0, ref bool __result)
+        {
+            if (_inMapControls && __0 == 1 && CommandInput.CommandPressed)
+                __result = true;
+        }
+    }
+
+    [HarmonyPatch(typeof(Input), nameof(Input.GetKey), new[] { typeof(KeyCode) })]
+    private static class MapShiftChainPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(KeyCode __0, ref bool __result)
+        {
+            if ((_inMapControls || _inIconClick) && __0 == KeyCode.LeftShift && CommandInput.AppendHeld)
+                __result = true;
         }
     }
 

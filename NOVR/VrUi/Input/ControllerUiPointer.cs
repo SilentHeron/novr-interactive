@@ -42,6 +42,10 @@ internal sealed class ControllerUiPointer
     {
         get; private set;
     }
+    internal bool OverSelectable
+    {
+        get; private set;
+    }
     internal bool OverMap
     {
         get; private set;
@@ -101,7 +105,7 @@ internal sealed class ControllerUiPointer
             // unavailable. Hover or restored tracking alone cannot take over.
             Release(true);
             SetHover(null);
-            OverMap = OverInteractive = false;
+            OverMap = OverInteractive = OverSelectable = false;
             Scroll = Vector2.zero;
             return false;
         }
@@ -134,6 +138,7 @@ internal sealed class ControllerUiPointer
         data.position = screen;
         data.pointerCurrentRaycast = hit;
         OverInteractive = Interactive(hit.gameObject);
+        OverSelectable = SelectableWidget(hit.gameObject);
         OverMap = IsMap(hit.gameObject);
         SetHover(hit.gameObject);
         // UGUI scroll is in wheel steps. Use elapsed time, not frame count.
@@ -156,6 +161,13 @@ internal sealed class ControllerUiPointer
             ExecuteEvents.ExecuteHierarchy(hit.gameObject, data, ExecuteEvents.scrollHandler);
     }
 
+    private static bool SelectableWidget(GameObject? target)
+    {
+        if (target == null)
+            return false;
+        var selectable = target.GetComponentInParent<Selectable>();
+        return selectable != null && selectable.isActiveAndEnabled && selectable.IsInteractable();
+    }
     private static bool Interactive(GameObject? target)
     {
         if (target == null)
@@ -317,7 +329,7 @@ internal sealed class ControllerUiPointer
     {
         Release(true);
         SetHover(null);
-        OverMap = OverInteractive = false;
+        OverMap = OverInteractive = OverSelectable = false;
         Scroll = Vector2.zero;
     }
 

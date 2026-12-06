@@ -29,6 +29,7 @@ internal static class TrackedControllers
     private static bool _available;
     private static readonly int[] ReadFrames = { -1, -1 };
     private static readonly ControllerSample[] Samples = new ControllerSample[2];
+    private static readonly GripLatch[] IndexTrackpadMenu = { new(), new() };
     private static Vector3 _sampleSeat, _sampleAnchor, _sampleTranslation;
     private static Quaternion _sampleRotation;
     // One coherent runtime sample per hand per frame, shared by input, UI and visuals.
@@ -124,8 +125,12 @@ internal static class TrackedControllers
     }
     private static ControllerSample ReadRuntime(bool left)
     {
+        var handIndex = left ? 0 : 1;
         if (!Available)
+        {
+            IndexTrackpadMenu[handIndex].Reset();
             return default;
+        }
         var device = InputDevices.GetDeviceAtXRNode(left ? XRNode.LeftHand : XRNode.RightHand);
         if (!device.isValid || !device.TryGetFeatureValue(CommonUsages.isTracked, out var tracked) || !tracked ||
             !device.TryGetFeatureValue(CommonUsages.trackingState, out var tracking) ||
@@ -134,11 +139,15 @@ internal static class TrackedControllers
             !device.TryGetFeatureValue(CommonUsages.devicePosition, out var position) ||
             !device.TryGetFeatureValue(CommonUsages.deviceRotation, out var rotation) ||
             !Finite(position) || !Finite(rotation))
+        {
+            IndexTrackpadMenu[handIndex].Reset();
             return default;
+        }
 
         var inputDevice = left ? XRController.leftHand : XRController.rightHand;
         var profile = Profile(inputDevice);
         var nativeFrame = profile == ControllerHardwareProfile.SteamFrame;
+        var indexController = inputDevice is ValveIndexControllerProfile.ValveIndexController;
         var hasGrip = ReadAnalog(device, CommonUsages.grip, inputDevice, "grip", out var grip);
         var gripButton = ReadButton(device, CommonUsages.gripButton, inputDevice, "gripPressed");
         if (!ReadAnalog(device, CommonUsages.trigger, inputDevice, "trigger", out var trigger))
@@ -156,11 +165,21 @@ internal static class TrackedControllers
         // Oculus/Meta's right system button belongs to the runtime, even though
         // Unity's stock Touch layout aliases it as MenuButton. Never route it
         // into cockpit actions; the physical left Menu remains the app button.
+        // On Valve Index, System is reserved by SteamVR, so firm Trackpad force
+        // press (/input/trackpad/force) provides the missing application Menu button.
         var menu = IsApplicationMenuAvailable(profile, left) && ReadButton(device, CommonUsages.menuButton, inputDevice, "menu");
+        if (indexController)
+        {
+            var padForce = inputDevice?.TryGetChildControl<AxisControl>("trackpadForce");
+            menu |= padForce != null && IndexTrackpadMenu[handIndex].Update(true, padForce.ReadValue(), true);
+        }
+        else
+        {
+            IndexTrackpadMenu[handIndex].Reset();
+        }
 
         // OpenXR generates device-specific layouts derived from the registered
         // profile, so their layout names need not equal the base layout name.
-        var handIndex = left ? 0 : 1;
         if ((left ? _reportedLeft : _reportedRight)?.Equals(device) != true || ReportedProfiles[handIndex] != profile)
         {
             if (left)
@@ -171,7 +190,15 @@ internal static class TrackedControllers
             Debug.Log($"[NOVR] {(left ? "Left" : "Right")} controller: {device.name}; layout {inputDevice?.layout ?? "unavailable"}; profile {profile}.");
         }
         bool Button(string name) => inputDevice?.TryGetChildControl<ButtonControl>(name)?.isPressed == true;
-        grip = FlightControlMath.GripValue(hasGrip, grip, gripButton || nativeFrame && Button("gripPressed"));
+        if (indexController)
+        {
+            var forceControl = inputDevice?.TryGetChildControl<AxisControl>("gripForce");
+            grip = FlightControlMath.IndexGripValue(forceControl != null, forceControl != null ? forceControl.ReadValue() : 0f, hasGrip, grip);
+        }
+        else
+        {
+            grip = FlightControlMath.GripValue(hasGrip, grip, gripButton || nativeFrame && Button("gripPressed"));
+        }
         bool Touch(string name, out bool supported)
         {
             var control = inputDevice?.TryGetChildControl<ButtonControl>(name);

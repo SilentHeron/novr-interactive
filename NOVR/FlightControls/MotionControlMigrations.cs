@@ -16,6 +16,17 @@ internal static class MotionControlMigrations
         UpgradeCompactTravel(config, settings);
         UpgradeUprightWrist(config, settings);
         UpgradeGrabReach(config, settings);
+        UpgradeDefaultEnabled(config, settings);
+    }
+
+    private static void UpgradeDefaultEnabled(ConfigFile config, MotionControlSettings settings)
+    {
+        var applied = config.Bind(Section, "Default Enabled Applied", false,
+            "Enables virtual flight controls once for configurations created before motion controls defaulted to on, preserving any later opt-out.");
+        if (applied.Value)
+            return;
+        settings.Enabled.Value = true;
+        applied.Value = true;
     }
 
     private static void UpgradeGrabReach(ConfigFile config, MotionControlSettings settings)

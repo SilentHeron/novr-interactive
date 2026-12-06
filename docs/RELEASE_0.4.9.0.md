@@ -1,0 +1,14 @@
+# NOVR Interactive 0.4.9.0
+
+Default-on motion controls, crowded-battle map icon flicker fix, full VR tactical map unit commands, HP Reverb G2 & Valve Index controller support, and SteamVR text input.
+
+- **Motion Controls Enabled by Default (`MotionControlSettings`, `MotionControlMigrations`):** Virtual cockpit stick, throttle/collective, and pilot hands now default to enabled on new installs, with a one-time migration (`Default Enabled Applied`) enabling them once for configurations created before `0.4.9.0` while preserving any subsequent **F7** or config opt-out. Physical HOTAS and gamepads remain active whenever virtual handles are not gripped.
+- **Crowded-Battle Map Icon Flicker Fix (`MapIconPlanePatch`):** Newly spawned `UnitMapIcon` and `AirbaseMapIcon` instances now run immediate initial placement (`localPosition`/`localRotation` zeroed, `VrUi` layer propagated, and `UpdateIcon(...)` evaluated on the spawn frame) instead of lingering at world origin `(0, 0, 0)` near the VR HUD camera for 1–4 frames before `DynamicMap.UpdateIcons()` reaches their round-robin slice.
+- **Maximized Tactical Map Unit Orders & Waypoint Chaining (`MaximizedMapCommandInput`, `ControllerMapPatch`, `ControllerUiPointer`, `VrUiCursor`):**
+  - Pressing **Grip** or **Primary (`A` / `X`)** on the active map pointer hand inside the maximized tactical map (`DynamicMap.MapControls`, outside `Selectable` UI buttons) issues a right-click ground/naval move order.
+  - Holding **Grip** on the non-pointing hand acts as `LeftShift` for multi-selecting units (`UnitMapIcon.ClickIcon`) and chaining multi-waypoint routes.
+- **HP Reverb G2 & Valve Index Controller Support (`NovrControllerProfiles`, `TrackedControllers`, `FlightControlMath`):**
+  - Registers `HPReverbG2ControllerProfile` (`XR_EXT_hp_mixed_reality_controller`) with isolated `NoInlining` optional fallback.
+  - Tunes Valve Index force-sensor grip thresholds (`0.20 -> 0.65` grab, `<= 0.10 -> <= 0.35` release) so holding the controller naturally does not keep virtual handles latched, and maps simultaneous grip + trackpad force press to `Menu` (since Index `B` is reserved by SteamVR System).
+- **SteamVR Overlay Keyboard (`VrSteamKeyboard`, `NOUIManager`):** Focusing any Unity UI `InputField` or TextMeshPro `TMP_InputField` in VR opens SteamVR's minimal gamepad text overlay via reflection-loaded `OpenVR.Overlay` (`openvr_api`), streaming live edits back into the field and submitting or dismissing cleanly without adding a hard `openvr_api.dll` dependency.
+- **Lifecycle & Contract Hardening (`NOVRPlugin`, `Core`, `NativeDriftContracts`, `PatchCompatibility`):** Defer `Core.Create` to `SceneManager.sceneLoaded` with singleton guard + `HideFlags.DontUnloadUnusedAsset` so `Core` cannot double-boot during startup scene transitions, and verify `DynamicMap` private members alongside `AccessTools.Method` static handle resolution in contract checks.

@@ -55,6 +55,7 @@ Check(first.ShareEyeShadows.Value && first.HalfRateCockpitScreens.Value,
 Check(firstFile.BoundKeys.Count(key => key is "Share Shadows Between Eyes" or "Share Shadows Default Applied" or "Half-Rate Cockpit Screens") == 3,
     "VR performance defaults and the one-time shadow migration flag are bound.");
 Check(first.SeatClearanceEnabled.Value, "Head clearance is enabled by default for new settings.");
+Check(first.MotionControls.Enabled.Value, "Motion controls are enabled by default for new settings.");
 Check(first.SeatClearanceRadius.Value == .25f, "Head clearance starts at a 25 cm radius.");
 var clearanceRange = firstFile.Descriptions[("Comfort", "Head Clearance Radius")].AcceptableValues as AcceptableValueRange<float>;
 Check(clearanceRange is { Minimum: .05f, Maximum: .40f }, "The config declares the same 5–40 cm bounds used by the menu.");

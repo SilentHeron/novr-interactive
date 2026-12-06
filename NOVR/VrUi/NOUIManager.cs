@@ -118,6 +118,7 @@ public class NOUIManager : NOVRBehaviour
         Create<UIBehaviorPatcher>(transform);
         UIBehaviorPatcher.DoPatching();
         Create<VrUiCursor>(transform);
+        Create<VrSteamKeyboard>(transform);
         Create<NativeVrUiRoot>(transform);
         gameObject.AddComponent<SpecialBehavior.CockpitAlerts>();
         ConfigureUiCameras();

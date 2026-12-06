@@ -291,6 +291,9 @@ namespace NOVR.VrUi
     public sealed class VrUiCursor : NOVR.NOVRBehaviour
     {
     }
+    internal sealed class VrSteamKeyboard : NOVR.NOVRBehaviour
+    {
+    }
 }
 namespace NOVR.VrUi.Native
 {

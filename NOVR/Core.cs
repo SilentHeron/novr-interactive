@@ -13,6 +13,7 @@ namespace NOVR;
 
 public class Core : MonoBehaviour
 {
+    private static Core? _instance;
 
     private bool _quitting;
 
@@ -28,11 +29,19 @@ public class Core : MonoBehaviour
 
     public static void Create()
     {
-        new GameObject("NOVR").AddComponent<Core>();
+        if (_instance != null)
+            return;
+        var root = new GameObject("NOVR")
+        {
+            hideFlags = HideFlags.DontUnloadUnusedAsset
+        };
+        _instance = root.AddComponent<Core>();
     }
 
     private void Awake()
     {
+        _instance = this;
+        gameObject.hideFlags |= HideFlags.DontUnloadUnusedAsset;
         DontDestroyOnLoad(gameObject);
         gameObject.AddComponent<VrCameraManager>();
         gameObject.AddComponent<VrCameraZoom>();
@@ -76,6 +85,8 @@ public class Core : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (ReferenceEquals(_instance, this))
+            _instance = null;
         ShutdownVr();
         if (_quitting)
             return;

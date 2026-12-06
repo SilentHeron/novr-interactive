@@ -166,6 +166,26 @@ foreach (var huge in new[] { float.MaxValue, -float.MaxValue })
     sweep.Update(true, true, true, huge, huge, false);
     Check(float.IsFinite(sweep.PanX) && float.IsFinite(sweep.PanY), "Extreme finite device values cannot produce NaN pan");
 }
+
+// Maximized map unit orders and waypoint chaining: held grips from flight cannot
+// issue orders on open; Selectable buttons block orders; off-hand grip chains routes.
+var maxMap = new MaximizedMapCommandInput();
+maxMap.Update(overMap: true, overSelectableUi: false, pointerValid: true, pointerGrip: 0.9f, pointerPrimary: true, otherValid: true, otherGrip: 0.9f);
+Check(!maxMap.CommandPressed && !maxMap.AppendHeld, "Held grips/buttons on maximized map entry stay disarmed until released");
+maxMap.Update(overMap: true, overSelectableUi: false, pointerValid: true, pointerGrip: 0f, pointerPrimary: false, otherValid: true, otherGrip: 0f);
+Check(!maxMap.CommandPressed && !maxMap.AppendHeld, "Releasing initial grips arms maximized map gates quietly");
+maxMap.Update(overMap: true, overSelectableUi: false, pointerValid: true, pointerGrip: 0.8f, pointerPrimary: false, otherValid: true, otherGrip: 0f);
+Check(maxMap.CommandPressed && !maxMap.AppendHeld, "Pointer-hand grip over map issues a single right-click unit order");
+maxMap.Update(overMap: true, overSelectableUi: false, pointerValid: true, pointerGrip: 0.8f, pointerPrimary: false, otherValid: true, otherGrip: 0f);
+Check(!maxMap.CommandPressed, "Holding pointer-hand grip does not spam repeated unit orders");
+maxMap.Update(overMap: true, overSelectableUi: false, pointerValid: true, pointerGrip: 0f, pointerPrimary: false, otherValid: true, otherGrip: 0.8f);
+Check(!maxMap.CommandPressed && maxMap.AppendHeld, "Off-hand grip engages LeftShift modifier for multi-select and route chaining");
+maxMap.Update(overMap: true, overSelectableUi: false, pointerValid: true, pointerGrip: 0f, pointerPrimary: true, otherValid: true, otherGrip: 0.8f);
+Check(maxMap.CommandPressed && maxMap.AppendHeld, "Pointer Primary (A/X) while holding off-hand grip appends a chained waypoint");
+maxMap.Update(overMap: true, overSelectableUi: true, pointerValid: true, pointerGrip: 0f, pointerPrimary: false, otherValid: true, otherGrip: 0.8f);
+maxMap.Update(overMap: true, overSelectableUi: true, pointerValid: true, pointerGrip: 0.9f, pointerPrimary: true, otherValid: true, otherGrip: 0.8f);
+Check(!maxMap.CommandPressed && maxMap.AppendHeld, "Hovering a Selectable UI control suppresses right-click map orders while preserving modifier");
+
 Console.WriteLine($"Cockpit map input checks passed: {checks} assertions (real ownership/gate classes; no game or headset required).");
 
 internal sealed class RoutedInput

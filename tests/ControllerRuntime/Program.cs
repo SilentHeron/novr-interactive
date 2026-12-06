@@ -157,8 +157,46 @@ yes(settings.features.Count(f => f is SteamFrameControllerProfile) == 1 && setti
 yes(settings.features.Count(f => f is OculusTouchControllerProfile) == 1);
 yes(settings.features.Single(f => f is MetaQuestTouchPlusControllerProfile).openxrExtensionStrings == "XR_META_touch_controller_plus");
 yes(settings.features.Single(f => f is MetaQuestTouchProControllerProfile).openxrExtensionStrings == "XR_FB_touch_controller_pro");
+yes(settings.features.Single(f => f is HPReverbG2ControllerProfile).openxrExtensionStrings == "XR_EXT_hp_mixed_reality_controller");
 yes(existingFrame.openxrExtensionStrings == "XR_VALVE_frame_controller_interaction" && settings.features.All(f => f.enabled));
 yes(settings.features.Count(f => f is EyeGazeInteraction) == 1 && settings.features.Contains(existingGaze));
+
+// HP Reverb G2 exposes A/B/X/Y + Menu on both hands; Valve Index uses gripForce
+// (preventing sticky capacitive strap curl) and Trackpad force click for Menu.
+foreach (var left in new[] { true, false })
+{
+    var g2 = new HPReverbG2ControllerProfile.ReverbG2Controller();
+    foreach (var name in new[] { "primaryButton", "secondaryButton", "menu", "thumbstickClicked" })
+        button(g2, name);
+    g2.Controls["grip"] = new AxisControl { Value = .75f };
+    g2.Controls["trigger"] = new AxisControl { Value = .5f };
+    install(left, g2, tracking());
+    var g2Sample = TrackedControllers.Read(left);
+    yes(g2Sample.Valid && g2Sample.Profile == ControllerHardwareProfile.Other && g2Sample.Primary && g2Sample.Secondary && g2Sample.Menu && g2Sample.StickClick);
+}
+{
+    var index = new ValveIndexControllerProfile.ValveIndexController();
+    button(index, "gripPressed");
+    index.Controls["grip"] = new AxisControl { Value = .85f }; // Fingers curled in strap
+    index.Controls["gripForce"] = new AxisControl { Value = 0f }; // Zero muscle squeeze
+    index.Controls["trackpadForce"] = new AxisControl { Value = 0f };
+    install(true, index, tracking().Set(CommonUsages.grip, .85f).Set(CommonUsages.gripButton, true).Set(CommonUsages.menuButton, false));
+    var resting = TrackedControllers.Read(true);
+    near(resting.Grip, 0f);
+    yes(!resting.Menu);
+
+    ((AxisControl)index.Controls["gripForce"]).Value = .22f; // Light intentional squeeze
+    ((AxisControl)index.Controls["trackpadForce"]).Value = .75f; // Deliberate trackpad press
+    Time.frameCount++;
+    var squeezed = TrackedControllers.Read(true);
+    yes(squeezed.Grip >= .65f && squeezed.Menu);
+
+    ((AxisControl)index.Controls["gripForce"]).Value = .08f; // Relax muscle pressure while fingers stay curled
+    ((AxisControl)index.Controls["trackpadForce"]).Value = .2f;
+    Time.frameCount++;
+    var relaxed = TrackedControllers.Read(true);
+    yes(relaxed.Grip <= .35f && !relaxed.Menu);
+}
 yes(UnityEngine.InputSystem.InputSystem.RegisteredLayouts.Any(l => l.Type == typeof(UnityEngine.XR.OpenXR.Input.HapticControl) && l.Name == "Haptic"));
 yes(UnityEngine.InputSystem.InputSystem.RegisteredLayouts.Any(l => l.Type == typeof(UnityEngine.XR.OpenXR.Input.PoseControl) && l.Name == "Pose"));
 yes(UnityEngine.InputSystem.InputSystem.RegisteredLayouts.Any(l => l.Type == typeof(UnityEngine.XR.OpenXR.Input.OpenXRHmd) && l.Matches?.ProductName == "Head Tracking - OpenXR"));

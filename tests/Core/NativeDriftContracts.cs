@@ -76,6 +76,49 @@ internal static class NativeDriftContracts
                 }
                 verified++;
             }
+
+            // Also verify cached static MethodInfo handles resolved via AccessTools.Method.
+            var instructions = initializer.Body.Instructions;
+            for (var idx = 0; idx < instructions.Count; idx++)
+            {
+                var inst = instructions[idx];
+                if (inst.OpCode != OpCodes.Call || inst.Operand is not MethodReference helper ||
+                    helper.DeclaringType.FullName != "HarmonyLib.AccessTools" || helper.Name != "Method")
+                    continue;
+
+                var storedMethod = inst.Next?.OpCode == OpCodes.Stsfld ? inst.Next.Operand as FieldReference : null;
+                if (storedMethod == null)
+                    continue;
+
+                TypeReference? methodOwner = null;
+                string? methodName = null;
+                for (var back = idx - 1; back >= Math.Max(0, idx - 16); back--)
+                {
+                    if (methodName == null && instructions[back].OpCode == OpCodes.Ldstr)
+                        methodName = instructions[back].Operand as string;
+                    if (instructions[back].Operand is MethodReference { Name: "GetTypeFromHandle" } &&
+                        back > 0 && instructions[back - 1].Operand is TypeReference ownerToken &&
+                        back + 1 < idx && instructions[back + 1].OpCode == OpCodes.Ldstr)
+                    {
+                        methodOwner = ownerToken;
+                        methodName = instructions[back + 1].Operand as string;
+                        break;
+                    }
+                }
+                if (methodOwner == null || methodName == null)
+                    continue;
+
+                MethodDefinition? resolvedMethod = null;
+                for (var current = methodOwner.Resolve(); current != null && resolvedMethod == null; current = current.BaseType?.Resolve())
+                    resolvedMethod = current.Methods.FirstOrDefault(m => m.Name == methodName);
+                if (resolvedMethod == null)
+                {
+                    if (!IsNullable(storedMethod.Resolve()))
+                        failures.Add($"{type.FullName}: method {methodOwner.FullName}.{methodName} does not exist");
+                    continue;
+                }
+                verified++;
+            }
         }
         if (failures.Count != 0)
             throw new Exception(string.Join(Environment.NewLine, failures));

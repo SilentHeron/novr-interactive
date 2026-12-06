@@ -8,7 +8,8 @@ internal static class MotionControlMigrationChecks
     private static readonly string[] Flags =
     {
         "Stronger Haptics Applied", "Mechanical Audio Defaults Applied", "Frame Comfort Defaults Applied",
-        "Compact Travel Defaults Applied", "Upright Glove Defaults Applied", "Wider Handle Reach Applied"
+        "Compact Travel Defaults Applied", "Upright Glove Defaults Applied", "Wider Handle Reach Applied",
+        "Default Enabled Applied"
     };
 
     internal static void Run(Action<bool, string> check)
@@ -55,8 +56,24 @@ internal static class MotionControlMigrationChecks
             check(reloaded.GrabRadius.Value == .12f,
                 "Returning to the old reach after the upgrade remains a deliberate saved preference.");
         }
+        var legacyDisabled = new ConfigFile();
+        legacyDisabled.Seed(Section, "Enabled", false);
+        var migratedEnabled = new MotionControlSettings(legacyDisabled);
+        check(migratedEnabled.Enabled.Value,
+            "Pre-graduation false Motion Controls Enabled upgrades once to true when Default Enabled Applied is unseeded.");
+        migratedEnabled.Enabled.Value = false;
+        var optedOut = new MotionControlSettings(legacyDisabled);
+        check(!optedOut.Enabled.Value,
+            "Disabling motion controls after the one-time default upgrade preserves the user's opt-out.");
+
+        var seededOptOut = new ConfigFile();
+        seededOptOut.Seed(Section, "Enabled", false);
+        seededOptOut.Seed(Section, "Default Enabled Applied", true);
+        check(!new MotionControlSettings(seededOptOut).Enabled.Value,
+            "Saved Motion Controls Enabled = false is preserved when Default Enabled Applied is seeded true.");
+
         var stock = new MotionControlSettings(new ConfigFile());
-        check(stock.HapticStrength.Value == 1.5f && stock.InteractionVolume.Value == .4f &&
+        check(stock.Enabled.Value && stock.HapticStrength.Value == 1.5f && stock.InteractionVolume.Value == .4f &&
             stock.ThrottleTravel.Value == .12f && stock.GloveRotation.Value == new Vector3(0, 0, 90) && stock.GrabRadius.Value == .15f,
             "A new configuration retains current defaults.");
     }

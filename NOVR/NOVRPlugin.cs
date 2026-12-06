@@ -5,18 +5,19 @@ using HarmonyLib;
 using NOVR.Compatibility;
 using NOVR.VrCamera;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.XR;
 
-[assembly: AssemblyVersion("0.4.8.39")]
-[assembly: AssemblyFileVersion("0.4.8.39")]
-[assembly: AssemblyInformationalVersion("0.4.8.39")]
+[assembly: AssemblyVersion("0.4.9.0")]
+[assembly: AssemblyFileVersion("0.4.9.0")]
+[assembly: AssemblyInformationalVersion("0.4.9.0")]
 
 namespace NOVR;
 
 [BepInPlugin(
     "deltawing.novr",
     "NOVR Interactive",
-    "0.4.8.39")]
+    "0.4.9.0")]
 public class NOVRPlugin : BaseUnityPlugin
 {
     public static string ModFolderPath { get; private set; } = string.Empty;
@@ -35,12 +36,7 @@ public class NOVRPlugin : BaseUnityPlugin
         if (!Compatibility.XrPayloadBootstrap.Prepare())
         {
             if (Compatibility.XrPayloadBootstrap.BlockingMessage != null)
-            {
-                var noticeObject = new GameObject("NOVR_Notice");
-                DontDestroyOnLoad(noticeObject);
-                noticeObject.AddComponent<VrTogglers.VrStartNotice>()
-                    .Show(Compatibility.XrPayloadBootstrap.BlockingMessage, -1f, retryable: false);
-            }
+                RunWhenSceneLoaded(ShowBlockingNotice);
             return;
         }
         StartupDiagnostics.Log = Debug.LogWarning;
@@ -58,8 +54,39 @@ public class NOVRPlugin : BaseUnityPlugin
         StartupDiagnostics.CheckLayers(LayerHelper.OwnLayers, LayerMask.LayerToName);
         Compatibility.ProtonControllerCompatibility.Initialize();
         InstallPatches();
-        Core.Create();
+        // BepInEx invokes plugin constructors before Scene 0 finishes loading;
+        // GameObjects created that early are swept during bootstrap teardown.
+        RunWhenSceneLoaded(Core.Create);
         InputTracking.trackingAcquired += TrackingAcquired;
+    }
+
+    private static void ShowBlockingNotice()
+    {
+        if (Compatibility.XrPayloadBootstrap.BlockingMessage == null)
+            return;
+        var noticeObject = new GameObject("NOVR_Notice")
+        {
+            hideFlags = HideFlags.DontUnloadUnusedAsset
+        };
+        DontDestroyOnLoad(noticeObject);
+        noticeObject.AddComponent<VrTogglers.VrStartNotice>()
+            .Show(Compatibility.XrPayloadBootstrap.BlockingMessage, -1f, retryable: false);
+    }
+
+    private static void RunWhenSceneLoaded(System.Action action)
+    {
+        if (SceneManager.GetActiveScene().isLoaded)
+        {
+            action();
+            return;
+        }
+
+        void Handler(Scene _, LoadSceneMode __)
+        {
+            SceneManager.sceneLoaded -= Handler;
+            action();
+        }
+        SceneManager.sceneLoaded += Handler;
     }
 
     // One patch class at a time: a target or private member that a game update
