@@ -35,6 +35,26 @@ public class Unit
 {
     public bool disabled;
     public FactionHQ? NetworkHQ;
+    public UnitDefinition definition = new();
+}
+public sealed class UnitDefinition
+{
+    // Fixture threat + opportunity for the selected weapon.
+    public float Opportunity, Threat;
+}
+public readonly struct OpportunityThreat(float opportunity, float threat)
+{
+    public readonly float opportunity = opportunity;
+    public readonly float threat = threat;
+}
+public struct PersistentID
+{
+    public uint Id;
+}
+public static class UnitRegistry
+{
+    public static readonly Dictionary<uint, Unit> Units = new();
+    public static bool TryGetUnit(PersistentID id, out Unit unit) => Units.TryGetValue(id.Id, out unit!);
 }
 public sealed class Aircraft : Unit
 {
@@ -58,6 +78,8 @@ public sealed class Cockpit
 }
 public sealed class WeaponStation
 {
+    public OpportunityThreat CalcOpportunityThreat(UnitDefinition definition, Unit attachedUnit) =>
+        new(definition.Opportunity, definition.Threat);
 }
 public sealed class WeaponManager
 {
@@ -85,6 +107,13 @@ public sealed class CombatHUD
     public Aircraft? aircraft = new();
     public Image targetDesignator = null!;
     private readonly List<HUDUnitMarker> markers = new();
+    // False while Nuclear Option 0.35's Physical3D HUD draws the markers.
+    public bool drawUnitMarkers = true;
+    public bool TryGetMarker(Unit unit, out HUDUnitMarker marker)
+    {
+        marker = markers.FirstOrDefault(m => m.unit == unit)!;
+        return marker != null;
+    }
     public readonly List<Unit> Targets = new();
     public void Add(params HUDUnitMarker[] values) => markers.AddRange(values);
     public List<Unit> GetTargetList() => Targets;
@@ -118,9 +147,10 @@ public enum CameraMode
 {
     cockpit, orbit
 }
-public static class CameraStateManager
+public sealed class CameraStateManager
 {
     public static CameraMode cameraMode = CameraMode.cockpit;
+    public Camera? mainCamera;
 }
 public static class DynamicMap
 {
@@ -133,6 +163,24 @@ public static class DynamicMap
     {
         GetFactionModeCalls++;
         return hq == null ? FactionMode.NoFaction : FriendlyFactions.Contains(hq) ? FactionMode.Friendly : FactionMode.Enemy;
+    }
+}
+namespace NuclearOption.PhysicalHUD
+{
+    public sealed class PhysicalHUDMarkerManager
+    {
+        public struct MarkerData
+        {
+            public Vector3 worldPos;
+            public uint persistentId;
+        }
+        public sealed class MarkerList : List<MarkerData>
+        {
+            public int Length => Count;
+        }
+        public static PhysicalHUDMarkerManager? i;
+        public readonly MarkerList ActiveMarkers = new();
+        public int ActiveMarkerCount => ActiveMarkers.Count;
     }
 }
 namespace UnityEngine.XR
