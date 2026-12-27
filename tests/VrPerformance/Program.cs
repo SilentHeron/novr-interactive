@@ -16,6 +16,17 @@ MethodInfo MethodOf(Type type, string name) =>
 
 CloudChecks.Run(Check);
 
+// ---------------------------------------------------------------- LightTargetCameraSize
+Check(LightTargetCameraSize.Scaled(1024, 1024, .5f) == (512, 512), "Half resolution halves each side");
+Check(LightTargetCameraSize.Scaled(1280, 720, .5f) == (640, 360), "The light target camera keeps the screen's aspect");
+Check(LightTargetCameraSize.Scaled(1024, 768, 1f) == (1024, 768), "A share of 1 keeps the screen's size");
+Check(LightTargetCameraSize.Scaled(1024, 768, .9995f) == (1024, 768), "A share that rounds to 1 keeps the screen's size");
+Check(LightTargetCameraSize.Scaled(1024, 1024, .1f) == (256, 256), "The share never drops below a quarter");
+Check(LightTargetCameraSize.Scaled(256, 256, .25f) == (128, 128), "A small screen keeps at least 128 pixels a side");
+Check(LightTargetCameraSize.Scaled(100, 80, .5f) == (100, 80), "A screen already below the minimum keeps its size");
+Check(LightTargetCameraSize.Scaled(0, 0, .5f) == (0, 0), "An unsized texture is left alone");
+Check(LightTargetCameraSize.Scaled(800, 600, float.NaN) == (800, 600), "An invalid share keeps the screen's size");
+
 // ---------------------------------------------------------------- CockpitScreenCadence
 var cadenceType = typeof(CockpitScreenCadence);
 var orderAttr = cadenceType.GetCustomAttribute<DefaultExecutionOrderAttribute>();
@@ -187,6 +198,59 @@ Time.frameCount = 26; // next even frame skips TargetCam again
 Application.BeforeRender();
 Check(!targetCam.enabled && !targetUiCam.enabled,
     "Subsequent off-phase frame after warm-up suppresses TargetCam + TargetUICam");
+
+// A longer target camera interval: one frame in three, the tactical screen still every other.
+RenderPipelineManager.EndContext();
+ModConfiguration.Current!.TargetCameraInterval.Value = 3;
+Check(CockpitScreenCadence.TargetInterval == 3, "The target camera interval follows its setting");
+void Frame(int frame) { RenderPipelineManager.EndContext(); Time.frameCount = frame; Application.BeforeRender(); }
+Frame(28);
+Check(tacCam.enabled && targetCam.enabled && targetUiCam.enabled, "Frame 28 (28 % 3 == 1) draws the target camera and the tactical screen");
+Frame(29);
+Check(!tacCam.enabled && !targetCam.enabled && !targetUiCam.enabled, "Frame 29 skips both screens at a third rate");
+Frame(30);
+Check(tacCam.enabled && !targetCam.enabled && !targetUiCam.enabled, "Frame 30 draws only the tactical screen");
+Frame(31);
+Check(!tacCam.enabled && targetCam.enabled && targetUiCam.enabled, "Frame 31 draws the target camera again, three frames later");
+ModConfiguration.Current.TargetCameraInterval.Value = 9;
+Check(CockpitScreenCadence.TargetInterval == 4, "The interval never exceeds a quarter rate");
+ModConfiguration.Current.TargetCameraInterval.Value = 1;
+Check(CockpitScreenCadence.TargetInterval == 2, "The interval never drops below half rate");
+ModConfiguration.Current.TargetCameraInterval.Value = 2;
+RenderPipelineManager.EndContext();
+
+// The target camera switched off: never drawn, whatever the frame, half-rate or view.
+var offScreen = targetCam.targetTexture!;
+ModConfiguration.Current.TargetCamera.Value = false;
+Frame(33);
+Check(!targetCam.enabled && !targetUiCam.enabled && offScreen.Clears == 1, "Off skips the target camera on its own frame and blanks its screen");
+RenderPipelineManager.EndContext();
+Check(targetCam.enabled && targetUiCam.enabled, "Game scripts still see the target camera on after rendering");
+Frame(34);
+Check(tacCam.enabled && !targetCam.enabled && offScreen.Clears == 1, "Off leaves the tactical screen alone and blanks the target screen only once");
+ModConfiguration.Current.HalfRateCockpitScreens.Value = false;
+CameraStateManager.cameraMode = CameraMode.orbit;
+Frame(35);
+Check(tacCam.enabled && !targetCam.enabled && !targetUiCam.enabled, "Off holds with half-rate off and outside the cockpit view");
+CameraStateManager.cameraMode = CameraMode.cockpit;
+UnityEngine.XR.XRSettings.enabled = false;
+Frame(36);
+Check(targetCam.enabled && targetUiCam.enabled, "Off does nothing on a flat screen");
+UnityEngine.XR.XRSettings.enabled = true;
+Frame(37);
+Check(!targetCam.enabled && offScreen.Clears == 2, "Back in VR the picture drawn in between is blanked again");
+RenderPipelineManager.EndContext();
+targetCam.enabled = false; // the game turned it off: no target selected
+Frame(38);
+Check(!targetCam.enabled && targetUiCam.enabled, "A target camera the game turned off is left alone");
+RenderPipelineManager.EndContext();
+Check(!targetCam.enabled, "Nothing turns on a target camera the game turned off");
+targetCam.enabled = true;
+ModConfiguration.Current.HalfRateCockpitScreens.Value = true;
+ModConfiguration.Current.TargetCamera.Value = true;
+Frame(39);
+Check(targetCam.enabled && targetUiCam.enabled && RenderTexture.active is null, "Switched back on, the target camera draws at once");
+Frame(26); // back to half rate, last skip on frame 26 as the checks below expect
 RenderPipelineManager.EndContext();
 targetCam.targetTexture = new RenderTexture();
 Time.frameCount = 28;
